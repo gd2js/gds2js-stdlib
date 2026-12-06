@@ -6,6 +6,11 @@ import {
   createMemoryHost,
   gdFloatRound,
   gdFormatFloat,
+  gdRandi,
+  gdRandiRange,
+  gdRandf,
+  gdRandfRange,
+  gdSeed,
   gdIntAdd,
   gdStringReplace,
   gdStringSubstr,
@@ -51,6 +56,16 @@ describe("runtime contracts", () => {
     expect(gdFloatRound(-2.5)).toBe(-3);
     expect(gdFloatRound(2.4)).toBe(2);
     expect(gdFloatRound(-2.4)).toBe(-2);
+  });
+
+  it("matches Godot seeded PCG32 output", () => {
+    gdSeed(1);
+    expect([gdRandi(), gdRandi(), gdRandi()]).toEqual([1811587497, 683407368, 2033395789]);
+    expect(gdFormatFloat(gdRandf())).toBe("0.55318969488144");
+    expect(gdFormatFloat(gdRandf())).toBe("0.66899681091309");
+    expect(gdRandiRange(0, 10)).toBe(4);
+    expect(gdRandiRange(-5, 5)).toBe(4);
+    expect(gdFormatFloat(gdRandfRange(0, 1))).toBe("0.1398450724678");
   });
 
   it("implements Godot String method semantics", () => {
