@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-types/
+build/
+*.tsbuildinfo
+coverage/
+.scriptc/
+.turbo/
+.workbuddy/
+tmp/
+cases/*/.gen/
+*.log
+.DS_Store

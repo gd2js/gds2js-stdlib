@@ -1,0 +1,21 @@
+{
+  "name": "gds2js-stdlib",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@gds2js/containers": "workspace:*",
+    "@gds2js/host-node": "workspace:*",
+    "@gds2js/host-scriptc": "workspace:*",
+    "@gds2js/host-web": "workspace:*",
+    "@gds2js/runtime": "workspace:*",
+    "@types/node": "22.15.30",
+    "typescript": "5.9.2",
+    "vitest": "3.2.4"
+  }
+}
