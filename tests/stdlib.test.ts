@@ -4,6 +4,7 @@ import { createScriptcHost } from "@gds2js/host-scriptc";
 import { createWebHost } from "@gds2js/host-web";
 import {
   createMemoryHost,
+  gdFloatRound,
   gdFormatFloat,
   gdIntAdd,
   gdStringReplace,
@@ -40,6 +41,16 @@ describe("runtime contracts", () => {
     expect(gdFormatFloat(1 / 3)).toBe("0.33333333333333");
     expect(gdFormatFloat(-0)).toBe("0.0");
     expect(gdFormatFloat(1000000000000)).toBe("1000000000000.0");
+    expect(gdFormatFloat(Number.NaN)).toBe("nan");
+    expect(gdFormatFloat(Number.POSITIVE_INFINITY)).toBe("inf");
+    expect(gdFormatFloat(Number.NEGATIVE_INFINITY)).toBe("-inf");
+  });
+
+  it("rounds half away from zero like Godot", () => {
+    expect(gdFloatRound(2.5)).toBe(3);
+    expect(gdFloatRound(-2.5)).toBe(-3);
+    expect(gdFloatRound(2.4)).toBe(2);
+    expect(gdFloatRound(-2.4)).toBe(-2);
   });
 
   it("implements Godot String method semantics", () => {

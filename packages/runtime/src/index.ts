@@ -262,7 +262,20 @@ export function gdFormatInt(value: number): string {
   return String(value);
 }
 
+export function gdFloatRound(value: number): number {
+  return value < 0 ? -Math.floor(-value + 0.5) : Math.floor(value + 0.5);
+}
+
 export function gdFormatFloat(value: number): string {
+  if (Number.isNaN(value)) {
+    return "nan";
+  }
+  if (value === Number.POSITIVE_INFINITY) {
+    return "inf";
+  }
+  if (value === Number.NEGATIVE_INFINITY) {
+    return "-inf";
+  }
   if (Number.isInteger(value)) {
     return `${String(value)}.0`;
   }
