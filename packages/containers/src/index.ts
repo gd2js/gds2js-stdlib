@@ -262,6 +262,50 @@ export class GdArray {
     return this.items.length === 0;
   }
 
+  all<T extends GdElement>(predicate: (value: T) => boolean): boolean {
+    for (const item of this.items) {
+      const result = predicate(item as T);
+      if (typeof result !== "boolean") throw new TypeError("Array.all predicate must return bool");
+      if (!result) return false;
+    }
+    return true;
+  }
+
+  any<T extends GdElement>(predicate: (value: T) => boolean): boolean {
+    for (const item of this.items) {
+      const result = predicate(item as T);
+      if (typeof result !== "boolean") throw new TypeError("Array.any predicate must return bool");
+      if (result) return true;
+    }
+    return false;
+  }
+
+  filter<T extends GdElement>(predicate: (value: T) => boolean): GdArray {
+    const result: GdElement[] = [];
+    for (const item of this.items) {
+      const keep = predicate(item as T);
+      if (typeof keep !== "boolean") throw new TypeError("Array.filter predicate must return bool");
+      if (keep) result.push(item);
+    }
+    return new GdArray(result, this.elementKind);
+  }
+
+  map<T extends GdElement>(transform: (value: T) => GdElement): GdArray {
+    const result = this.items.map((item) => transform(item as T));
+    for (const item of result) this.assertElement(item);
+    return new GdArray(result);
+  }
+
+  reduce<T extends GdElement>(callback: (accumulator: T, value: T) => T, initial: T): T {
+    this.assertElement(initial);
+    let accumulator = initial;
+    for (const item of this.items) {
+      accumulator = callback(accumulator, item as T);
+      this.assertElement(accumulator);
+    }
+    return accumulator;
+  }
+
   min(): GdElement {
     const first = this.items[0];
     if (first === undefined) throw new RangeError("array is empty");

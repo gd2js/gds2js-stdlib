@@ -354,3 +354,20 @@ describe("P12 Dictionary contracts", () => {
     expect(dict.isEmpty()).toBe(true);
   });
 });
+
+describe("P12 Array Callable contracts", () => {
+  it("supports Godot all, any and filter", () => {
+    const array = new GdArray([1, 2, 3, 4], "int");
+    const even = (value: number): boolean => value % 2 === 0;
+    expect(array.all(even)).toBe(false);
+    expect(array.any(even)).toBe(true);
+    expect(array.filter(even).toPrintString()).toBe("[2, 4]");
+  });
+
+  it("supports Godot map and reduce", () => {
+    const array = new GdArray([1, 2, 3, 4], "int");
+    expect(array.map((value: number): number => value * 2).toPrintString()).toBe("[2, 4, 6, 8]");
+    expect(array.reduce((accumulator: number, value: number): number => accumulator + value, 0)).toBe(10);
+    expect(() => array.all((value: number): number => value)).toThrow(TypeError);
+  });
+});
