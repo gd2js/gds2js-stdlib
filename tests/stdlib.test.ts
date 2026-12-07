@@ -1,4 +1,4 @@
-import { GdArray, GdDict, gdRange, variantInt, variantTypeCode } from "@gds2js/containers";
+import { GdArray, GdDict, gdJsonParse, gdJsonStringify, gdRange, variantInt, variantToPrint, variantTypeCode } from "@gds2js/containers";
 import { createNodeHost } from "@gds2js/host-node";
 import { createScriptcHost } from "@gds2js/host-scriptc";
 import { createWebHost } from "@gds2js/host-web";
@@ -368,6 +368,22 @@ describe("P12 Array Callable contracts", () => {
     const array = new GdArray([1, 2, 3, 4], "int");
     expect(array.map((value: number): number => value * 2).toPrintString()).toBe("[2, 4, 6, 8]");
     expect(array.reduce((accumulator: number, value: number): number => accumulator + value, 0)).toBe(10);
-    expect(() => array.all((value: number): number => value)).toThrow(TypeError);
+    expect(() => array.all(((value: number): number => value) as unknown as (value: number) => boolean)).toThrow(TypeError);
+  });
+});
+
+describe("P12 JSON contracts", () => {
+  it("stringifies with sorted keys by default", () => {
+    const dict = new GdDict([["b", 2], ["a", 1]]);
+    expect(gdJsonStringify(dict)).toBe('{"a":1,"b":2}');
+  });
+
+  it("parses JSON numbers as Godot floats", () => {
+    const parsed = gdJsonParse('{"a":1,"b":[2,3]}');
+    expect(variantToPrint(parsed)).toBe('{ "a": 1.0, "b": [2.0, 3.0] }');
+  });
+
+  it("throws on invalid JSON", () => {
+    expect(() => gdJsonParse("{oops")).toThrow(SyntaxError);
   });
 });
