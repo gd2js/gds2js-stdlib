@@ -352,15 +352,10 @@ export class GdDict {
     }
   }
 
-  get(key: GdKey): GdElement {
-    if (!this.map.has(key)) {
-      throw new RangeError("dictionary key not found");
-    }
+  get(key: GdKey, defaultValue: GdElement = null): GdElement {
+    if (!this.map.has(key)) return defaultValue;
     const value = this.map.get(key);
-    if (value === undefined) {
-      throw new RangeError("dictionary key not found");
-    }
-    return value;
+    return value === undefined ? defaultValue : value;
   }
 
   set(key: GdKey, value: GdElement): void {
@@ -389,6 +384,37 @@ export class GdDict {
 
   isEmpty(): boolean {
     return this.map.size === 0;
+  }
+
+  merge(other: GdDict, overwrite = false): void {
+    for (const key of other.keys()) {
+      if (overwrite || !this.map.has(key)) {
+        const value = other.get(key);
+        this.map.set(key, value);
+      }
+    }
+  }
+
+  hasAll(keys: GdArray): boolean {
+    return keys.values().every((key) => (typeof key === "string" || typeof key === "number") && this.map.has(key));
+  }
+
+  findKey(value: GdElement): GdElement {
+    for (const key of this.keys()) {
+      if (this.map.get(key) === value) return key;
+    }
+    return null;
+  }
+
+  duplicate(deep = false): GdDict {
+    return new GdDict(
+      this.keys().map((key) => [key, gdCopyElement(this.get(key), deep)] as const),
+      this.valueKind,
+    );
+  }
+
+  clear(): void {
+    this.map.clear();
   }
 
   toPrintString(): string {

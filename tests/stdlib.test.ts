@@ -326,3 +326,31 @@ describe("P12 Array contracts", () => {
     expect(() => new GdArray([], "int").min()).toThrow(RangeError);
   });
 });
+
+describe("P12 Dictionary contracts", () => {
+  it("supports Godot merge semantics", () => {
+    const dict = new GdDict([["a", 1], ["b", 2]]);
+    dict.merge(new GdDict([["b", 3], ["c", 4]]));
+    expect(dict.toPrintString()).toBe('{ "a": 1, "b": 2, "c": 4 }');
+    dict.merge(new GdDict([["b", 9]]), true);
+    expect(dict.get("b")).toBe(9);
+  });
+
+  it("supports Godot has_all, find_key and get default", () => {
+    const dict = new GdDict([["a", 1], ["b", 2]]);
+    expect(dict.hasAll(new GdArray(["a", "b"], "String"))).toBe(true);
+    expect(dict.hasAll(new GdArray(["a", "z"], "String"))).toBe(false);
+    expect(dict.findKey(2)).toBe("b");
+    expect(dict.findKey(99)).toBe(null);
+    expect(dict.get("z", -1)).toBe(-1);
+  });
+
+  it("supports Godot duplicate and clear", () => {
+    const dict = new GdDict([["a", 1], ["b", 2]]);
+    const copy = dict.duplicate();
+    expect(copy.toPrintString()).toBe('{ "a": 1, "b": 2 }');
+    dict.clear();
+    expect(dict.toPrintString()).toBe("{  }");
+    expect(dict.isEmpty()).toBe(true);
+  });
+});
