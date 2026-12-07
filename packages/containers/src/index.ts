@@ -9,7 +9,7 @@ export type Variant =
   | { readonly kind: "bool"; readonly value: boolean }
   | { readonly kind: "null" };
 
-export type GdElement = number | string | boolean | null | Variant;
+export type GdElement = number | string | boolean | null | Variant | GdArray | GdDict;
 
 function gdKeyToPrint(key: GdKey): string {
   return typeof key === "string" ? JSON.stringify(key) : String(key);
@@ -39,6 +39,20 @@ function gdElementToPrint(value: GdElement | GdArray | GdDict, quoteStrings: boo
 
 export function gdValueToPrint(value: GdElement | GdArray | GdDict): string {
   return gdElementToPrint(value, false);
+}
+
+function gdCopyElement(value: GdElement, deep: boolean): GdElement {
+  if (!deep) return value;
+  if (value instanceof GdArray) {
+    return new GdArray(value.values().map((item) => gdCopyElement(item, true)), value.elementKind);
+  }
+  if (value instanceof GdDict) {
+    return new GdDict(
+      value.keys().map((key) => [key, gdCopyElement(value.get(key), true)] as const),
+      value.valueKind,
+    );
+  }
+  return value;
 }
 
 export class GdArray {
@@ -100,6 +114,24 @@ export class GdArray {
     }
   }
 
+  private defaultValue(): GdElement {
+    switch (this.elementKind) {
+      case "int":
+      case "float":
+        return 0;
+      case "String":
+        return "";
+      case "bool":
+        return false;
+      case "null":
+      case "Variant":
+      case undefined:
+        return null;
+      default:
+        throw new TypeError(`unsupported element kind '${this.elementKind}'`);
+    }
+  }
+
   private compareElements(left: GdElement, right: GdElement): number {
     switch (this.elementKind) {
       case "int":
@@ -131,6 +163,123 @@ export class GdArray {
   append(value: GdElement): void {
     this.assertElement(value);
     this.items.push(value);
+  }
+
+  pushFront(value: GdElement): void {
+    this.assertElement(value);
+    this.items.unshift(value);
+  }
+
+  popFront(): GdElement {
+    if (this.items.length === 0) throw new RangeError("array is empty");
+    const value = this.items.shift();
+    if (value === undefined) throw new RangeError("array is empty");
+    return value;
+  }
+
+  insert(position: number, value: GdElement): number {
+    if (!Number.isInteger(position)) throw new TypeError("Array.insert expects an int position");
+    this.assertElement(value);
+    const index = Math.max(0, Math.min(position, this.items.length));
+    this.items.splice(index, 0, value);
+    return 0;
+  }
+
+  removeAt(position: number): void {
+    this.items.splice(this.normalizeIndex(position), 1);
+  }
+
+  fill(value: GdElement): void {
+    this.assertElement(value);
+    this.items.fill(value);
+  }
+
+  resize(size: number): number {
+    if (!Number.isInteger(size) || size < 0) throw new RangeError("Array.resize expects a non-negative int");
+    if (size < this.items.length) {
+      this.items.length = size;
+      return 0;
+    }
+    while (this.items.length < size) {
+      this.items.push(this.defaultValue());
+    }
+    return 0;
+  }
+
+  count(value: GdElement): number {
+    return this.items.filter((item) => item === value).length;
+  }
+
+  rfind(value: GdElement, from = -1): number {
+    if (!Number.isInteger(from)) throw new TypeError("Array.rfind expects an int from index");
+    if (this.items.length === 0) return -1;
+    const start = from < 0 ? this.items.length - 1 : Math.min(from, this.items.length - 1);
+    for (let index = start; index >= 0; index -= 1) {
+      if (this.items[index] === value) return index;
+    }
+    return -1;
+  }
+
+  slice(begin: number, end = 2147483647, step = 1, deep = false): GdArray {
+    if (!Number.isInteger(begin) || !Number.isInteger(end) || !Number.isInteger(step)) {
+      throw new TypeError("Array.slice expects int indices");
+    }
+    if (step === 0) throw new RangeError("Array.slice step cannot be zero");
+    const length = this.items.length;
+    const normalize = (index: number): number => (index < 0 ? Math.max(0, length + index) : Math.min(index, length));
+    const start = normalize(begin);
+    const stop = normalize(end);
+    const result: GdElement[] = [];
+    if (step > 0) {
+      for (let index = start; index < stop; index += step) {
+        const item = this.items[index];
+        if (item !== undefined) result.push(gdCopyElement(item, deep));
+      }
+    } else {
+      for (let index = start; index > stop; index += step) {
+        const item = this.items[index];
+        if (item !== undefined) result.push(gdCopyElement(item, deep));
+      }
+    }
+    return new GdArray(result, this.elementKind);
+  }
+
+  duplicate(deep = false): GdArray {
+    return new GdArray(
+      this.items.map((item) => gdCopyElement(item, deep)),
+      this.elementKind,
+    );
+  }
+
+  appendArray(other: GdArray): void {
+    for (const item of other.values()) {
+      this.assertElement(item);
+      this.items.push(item);
+    }
+  }
+
+  isEmpty(): boolean {
+    return this.items.length === 0;
+  }
+
+  min(): GdElement {
+    const first = this.items[0];
+    if (first === undefined) throw new RangeError("array is empty");
+    let result = first;
+    for (const item of this.items.slice(1)) {
+      if (this.compareElements(item, result) < 0) result = item;
+    }
+    return result;
+  }
+
+  max(): GdElement {
+    const first = this.items[0];
+    if (first === undefined) throw new RangeError("array is empty");
+    let result = first;
+    for (const item of this.items.slice(1)) {
+      if (this.compareElements(item, result) > 0) result = item;
+    }
+    return result;
   }
 
   size(): number {

@@ -36,7 +36,6 @@ import {
   gdWrapi,
   gdIntAdd,
   gdStringBeginsWith,
-  gdStringContains,
   gdStringCount,
   gdStringCountN,
   gdStringEndsWith,
@@ -290,5 +289,40 @@ describe("P11 String contracts", () => {
     expect(gdStringPadDecimals("1.5", 4)).toBe("1.5000");
     expect(gdStringPadZeros("1.5", 4)).toBe("0001.5");
     expect(() => gdStringRepeat("a", -1)).toThrow(RangeError);
+  });
+});
+
+describe("P12 Array contracts", () => {
+  it("supports Godot front, insert and remove semantics", () => {
+    const array = new GdArray([1, 2, 3], "int");
+    array.pushFront(0);
+    expect(array.popFront()).toBe(0);
+    expect(array.insert(1, 9)).toBe(0);
+    expect(array.toPrintString()).toBe("[1, 9, 2, 3]");
+    array.removeAt(0);
+    expect(array.toPrintString()).toBe("[9, 2, 3]");
+    expect(() => array.removeAt(99)).toThrow(RangeError);
+  });
+
+  it("supports Godot fill, resize, count and rfind semantics", () => {
+    const array = new GdArray([1, 2, 3], "int");
+    array.fill(4);
+    expect(array.resize(5)).toBe(0);
+    expect(array.toPrintString()).toBe("[4, 4, 4, 0, 0]");
+    expect(array.count(4)).toBe(3);
+    expect(array.rfind(4)).toBe(2);
+    expect(() => array.resize(-1)).toThrow(RangeError);
+  });
+
+  it("supports Godot slice, duplicate, append and min/max", () => {
+    const array = new GdArray([4, 4, 4, 0, 0], "int");
+    expect(array.slice(1, 4, 1).toPrintString()).toBe("[4, 4, 0]");
+    expect(array.duplicate().toPrintString()).toBe("[4, 4, 4, 0, 0]");
+    array.appendArray(new GdArray([7], "int"));
+    expect(array.toPrintString()).toBe("[4, 4, 4, 0, 0, 7]");
+    expect(array.isEmpty()).toBe(false);
+    expect(array.min()).toBe(0);
+    expect(array.max()).toBe(7);
+    expect(() => new GdArray([], "int").min()).toThrow(RangeError);
   });
 });
