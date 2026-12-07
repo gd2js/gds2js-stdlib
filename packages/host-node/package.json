@@ -1,7 +1,7 @@
 {
   "name": "@gds2js/host-node",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "private": false,
   "type": "module",
   "exports": {
     ".": {
@@ -12,5 +12,23 @@
   "types": "./src/index.ts",
   "dependencies": {
     "@gds2js/runtime": "workspace:*"
-  }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gd2js/gds2js-stdlib.git"
+  },
+  "homepage": "https://github.com/gd2js/gds2js-stdlib#readme",
+  "bugs": {
+    "url": "https://github.com/gd2js/gds2js-stdlib/issues"
+  },
+  "engines": {
+    "node": ">=22.6"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "src"
+  ]
 }

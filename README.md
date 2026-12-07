@@ -1,6 +1,8 @@
 # gds2js-stdlib
 
-`gds2js` 的宿主无关标准库，独立仓库维护。编译器主仓通过本地 sibling workspace 依赖这些包。
+[![CI](https://github.com/gd2js/gds2js-stdlib/actions/workflows/ci.yml/badge.svg)](https://github.com/gd2js/gds2js-stdlib/actions/workflows/ci.yml)
+
+`gds2js` 的宿主无关标准库，独立仓库维护。编译器主仓通过本地 sibling workspace 依赖这些包；主仓地址：https://github.com/gd2js/gds2js 。
 
 ## 包含的包
 
@@ -22,4 +24,5 @@
 pnpm install
 pnpm typecheck
 pnpm test
+pnpm release:check   # typecheck + test + pack dry-run
 ```

@@ -1,12 +1,14 @@
 {
   "name": "gds2js-stdlib",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "typecheck": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "pack:check": "pnpm --filter \"./packages/*\" pack --pack-destination tmp/pack",
+    "release:check": "pnpm typecheck && pnpm test && pnpm pack:check"
   },
   "devDependencies": {
     "@gds2js/containers": "workspace:*",
@@ -17,5 +19,17 @@
     "@types/node": "22.15.30",
     "typescript": "5.9.2",
     "vitest": "3.2.4"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gd2js/gds2js-stdlib.git"
+  },
+  "homepage": "https://github.com/gd2js/gds2js-stdlib#readme",
+  "bugs": {
+    "url": "https://github.com/gd2js/gds2js-stdlib/issues"
+  },
+  "engines": {
+    "node": ">=22.6"
   }
 }
