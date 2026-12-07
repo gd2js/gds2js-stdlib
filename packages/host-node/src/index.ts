@@ -162,6 +162,9 @@ export function createNodeHost(config: HostConfig = {}, sinks?: HostSinks): Host
     print: (line: string): void => {
       process.stdout.write(line + HOST_NEWLINE);
     },
+    write: (text: string): void => {
+      process.stdout.write(text);
+    },
     eprint: (line: string): void => {
       process.stderr.write(line + HOST_NEWLINE);
     },
@@ -180,6 +183,13 @@ export function createNodeHost(config: HostConfig = {}, sinks?: HostSinks): Host
     os: config.os ?? createNodeOsPort(config, capabilities),
     print(line: string): void {
       effectiveSinks.print?.(line);
+    },
+    write(text: string): void {
+      if (effectiveSinks.write !== undefined) {
+        effectiveSinks.write(text);
+        return;
+      }
+      effectiveSinks.print?.(text);
     },
     eprint(line: string): void {
       effectiveSinks.eprint?.(line);

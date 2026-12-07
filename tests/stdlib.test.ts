@@ -35,8 +35,37 @@ import {
   gdWrap,
   gdWrapi,
   gdIntAdd,
+  gdStringBeginsWith,
+  gdStringContains,
+  gdStringCount,
+  gdStringCountN,
+  gdStringEndsWith,
+  gdStringGetSlice,
+  gdStringGetSliceCount,
+  gdStringIsEmpty,
+  gdStringLeft,
+  gdStringLpad,
+  gdStringLstrip,
+  gdStringPadDecimals,
+  gdStringPadZeros,
+  gdStringRepeat,
   gdStringReplace,
+  gdStringReverse,
+  gdStringRight,
+  gdStringRpad,
+  gdStringRstrip,
+  gdStringRfind,
+  gdStringRfindN,
+  gdStringStripEdges,
   gdStringSubstr,
+  gdStringToFloat,
+  gdStringToInt,
+  gdStringTrimPrefix,
+  gdStringTrimSuffix,
+  gdPrintraw,
+  gdPrinterr,
+  gdPrints,
+  gdPrintt,
   HostCapabilityError,
   type Host,
   type HostConfig,
@@ -203,5 +232,63 @@ describe("P10 scalar math contracts", () => {
     gdSeed(1);
     expect(gdFormatFloat(gdRandfn(0, 1))).toBe("-0.72601215653536");
     expect(gdRandi()).toBe(3391941925);
+  });
+});
+
+describe("P11 print family contracts", () => {
+  it("formats prints, printt, printraw and printerr like Godot", () => {
+    const output: string[] = [];
+    const host = createMemoryHost({}, {
+      print: (line: string): void => { output.push(line + "\r\n"); },
+      write: (text: string): void => { output.push(text); },
+      eprint: (line: string): void => { output.push(`ERR:${line}`); },
+    });
+    gdPrints(host, ["a", "1", "true"]);
+    gdPrintt(host, ["a", "1", "true"]);
+    gdPrintraw(host, ["a", "1", "true"]);
+    gdPrinterr(host, ["boom", "1"]);
+    expect(output.join("")).toBe("a 1 true\r\na\t1\ttrue\r\na1trueERR:boom1");
+  });
+});
+
+describe("P11 String contracts", () => {
+  it("matches Godot query methods", () => {
+    const value = "abcabc";
+    expect(gdStringBeginsWith(value, "abc")).toBe(true);
+    expect(gdStringBeginsWith(value, "bc")).toBe(false);
+    expect(gdStringEndsWith(value, "abc")).toBe(true);
+    expect(gdStringCount(value, "a")).toBe(2);
+    expect(gdStringCountN(value, "A")).toBe(2);
+    expect(gdStringRfind(value, "a")).toBe(3);
+    expect(gdStringRfindN(value, "B")).toBe(4);
+    expect(gdStringGetSlice(value, "b", 1)).toBe("ca");
+    expect(gdStringGetSliceCount(value, "b")).toBe(3);
+  });
+
+  it("matches Godot transform methods", () => {
+    const value = "  hello world  ";
+    expect(gdStringLeft(value, 5)).toBe("  hel");
+    expect(gdStringRight(value, 5)).toBe("rld  ");
+    expect(gdStringLpad("x", 3, "-")).toBe("--x");
+    expect(gdStringRpad("x", 3, "-")).toBe("x--");
+    expect(gdStringStripEdges(value, true, true)).toBe("hello world");
+    expect(gdStringStripEdges(value, false, true)).toBe("  hello world");
+    expect(gdStringLstrip("xxhellox", "x")).toBe("hellox");
+    expect(gdStringRstrip("xxhellox", "x")).toBe("xxhello");
+    expect(gdStringRepeat("ab", 3)).toBe("ababab");
+    expect(gdStringReverse("abc")).toBe("cba");
+    expect(gdStringTrimPrefix("a.b.c", "a.")).toBe("b.c");
+    expect(gdStringTrimSuffix("a.b.c", ".c")).toBe("a.b");
+  });
+
+  it("matches Godot conversion helpers", () => {
+    expect(gdStringToInt("42")).toBe(42);
+    expect(gdStringToFloat("3.5")).toBe(3.5);
+    expect(gdStringIsEmpty("")).toBe(true);
+    expect(gdStringPadDecimals("1", 3)).toBe("1.000");
+    expect(gdStringPadZeros("1", 3)).toBe("001");
+    expect(gdStringPadDecimals("1.5", 4)).toBe("1.5000");
+    expect(gdStringPadZeros("1.5", 4)).toBe("0001.5");
+    expect(() => gdStringRepeat("a", -1)).toThrow(RangeError);
   });
 });
