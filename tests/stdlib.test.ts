@@ -6,11 +6,34 @@ import {
   createMemoryHost,
   gdFloatRound,
   gdFormatFloat,
+  gdBezierInterpolate,
+  gdCubicInterpolate,
+  gdCubicInterpolateInTime,
+  gdEase,
+  gdFposmod,
+  gdINF,
+  gdInverseLerp,
+  gdIsEqualApprox,
+  gdIsZeroApprox,
+  gdMoveToward,
+  gdNAN,
+  gdNearestPo2,
+  gdPI,
+  gdPingpong,
+  gdPosmod,
   gdRandi,
   gdRandiRange,
   gdRandf,
   gdRandfRange,
+  gdRandfn,
   gdSeed,
+  gdSmoothstep,
+  gdSnappedf,
+  gdSnappedi,
+  gdStepDecimals,
+  gdTAU,
+  gdWrap,
+  gdWrapi,
   gdIntAdd,
   gdStringReplace,
   gdStringSubstr,
@@ -138,5 +161,47 @@ describe("host adapters", () => {
     expect(() => host.fs.exists("x")).toThrow(HostCapabilityError);
     expect(() => host.os.getName()).toThrow(HostCapabilityError);
     expect(() => host.os.ticksMsec()).toThrow(HostCapabilityError);
+  });
+});
+
+describe("P10 scalar math contracts", () => {
+  it("exposes Godot math constants", () => {
+    expect(gdFormatFloat(gdPI)).toBe("3.14159265358979");
+    expect(gdFormatFloat(gdTAU)).toBe("6.28318530717959");
+    expect(gdFormatFloat(gdINF)).toBe("inf");
+    expect(gdFormatFloat(gdNAN)).toBe("nan");
+  });
+
+  it("matches Godot snapped, modular and integer helpers", () => {
+    expect(gdSnappedf(2.37, 0.25)).toBe(2.25);
+    expect(gdSnappedi(7, 5)).toBe(5);
+    expect(gdPosmod(-7, 3)).toBe(2);
+    expect(gdFposmod(-7.5, 2)).toBe(0.5);
+    expect(gdWrap(-1, 0, 5)).toBe(4);
+    expect(gdWrapi(-1, 0, 5)).toBe(4);
+    expect(gdNearestPo2(17)).toBe(32);
+    expect(gdStepDecimals(0.00123)).toBe(3);
+    expect(() => gdPosmod(1, 0)).toThrow(RangeError);
+  });
+
+  it("matches Godot approximation and interpolation helpers", () => {
+    expect(gdIsEqualApprox(1, 1.000001)).toBe(true);
+    expect(gdIsEqualApprox(1, 1.1)).toBe(false);
+    expect(gdIsZeroApprox(0.000001)).toBe(true);
+    expect(gdIsZeroApprox(0.1)).toBe(false);
+    expect(gdInverseLerp(1, 3, 1.5)).toBe(0.25);
+    expect(gdSmoothstep(0, 1, 0.25)).toBe(0.15625);
+    expect(gdMoveToward(1, 3, 0.5)).toBe(1.5);
+    expect(gdPingpong(7, 3)).toBe(1);
+    expect(gdEase(0.5, 2)).toBe(0.25);
+    expect(gdBezierInterpolate(0, 1, 2, 3, 0.5)).toBe(1.5);
+    expect(gdCubicInterpolate(0, 1, 2, 3, 0.5)).toBe(0.25);
+    expect(gdCubicInterpolateInTime(0, 1, 2, 3, 0.5, 1, -1, 2)).toBe(0.25);
+  });
+
+  it("matches Godot seeded randfn output", () => {
+    gdSeed(1);
+    expect(gdFormatFloat(gdRandfn(0, 1))).toBe("-0.72601215653536");
+    expect(gdRandi()).toBe(3391941925);
   });
 });
