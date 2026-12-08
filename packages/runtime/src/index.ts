@@ -275,6 +275,12 @@ export function gdFloatRound(value: number): number {
   return value < 0 ? -Math.floor(-value + 0.5) : Math.floor(value + 0.5);
 }
 
+const GD_FLOAT_MAX_INT64 = 9223372036854775807;
+
+// Godot 4.6.3 `String::num_real(double, trailing = true)`:
+// integral values print as `<int64 digits>.0`; otherwise the number of decimals is
+// `14 - floor(log10(|value|))` for |value| > 10, capped at MAX_DECIMALS (32), with
+// trailing zeros trimmed but at least one digit kept after the decimal point.
 export function gdFormatFloat(value: number): string {
   if (Number.isNaN(value)) {
     return "nan";
@@ -285,12 +291,21 @@ export function gdFormatFloat(value: number): string {
   if (value === Number.NEGATIVE_INFINITY) {
     return "-inf";
   }
-  if (Number.isInteger(value)) {
+  if (Number.isInteger(value) && Math.abs(value) <= GD_FLOAT_MAX_INT64) {
     return `${String(value)}.0`;
   }
-  let rounded = value.toFixed(14).replace(/0+$/, "");
-  if (rounded.endsWith(".")) {
-    rounded += "0";
+  let decimals = 14;
+  const magnitude = Math.abs(value);
+  if (magnitude > 10) {
+    decimals -= Math.floor(Math.log10(magnitude));
+  }
+  const effective = decimals < 0 ? 6 : decimals;
+  let rounded = value.toFixed(effective);
+  if (rounded.includes(".")) {
+    rounded = rounded.replace(/0+$/, "");
+    if (rounded.endsWith(".")) {
+      rounded += "0";
+    }
   }
   return rounded;
 }

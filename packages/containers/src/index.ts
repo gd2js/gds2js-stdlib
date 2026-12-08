@@ -214,7 +214,8 @@ export class GdArray {
   rfind(value: GdElement, from = -1): number {
     if (!Number.isInteger(from)) throw new TypeError("Array.rfind expects an int from index");
     if (this.items.length === 0) return -1;
-    const start = from < 0 ? this.items.length - 1 : Math.min(from, this.items.length - 1);
+    const offset = from < 0 ? this.items.length + from : from;
+    const start = offset < 0 || offset >= this.items.length ? this.items.length - 1 : offset;
     for (let index = start; index >= 0; index -= 1) {
       if (this.items[index] === value) return index;
     }
@@ -469,6 +470,744 @@ export class GdDict {
       return `${gdKeyToPrint(key)}: ${rendered}`;
     });
     return `{ ${parts.join(", ")} }`;
+  }
+}
+
+export type GdPackedKind = "string" | "int32" | "float32" | "byte";
+
+function gdPackedIndex(length: number, index: number, label: string): number {
+  const normalized = index < 0 ? length + index : index;
+  if (!Number.isInteger(normalized) || normalized < 0 || normalized >= length) {
+    throw new RangeError(`${label} index out of range`);
+  }
+  return normalized;
+}
+
+function gdPackedSliceStart(length: number, index: number): number {
+  return index < 0 ? Math.max(0, length + index) : Math.min(index, length);
+}
+
+function gdPackedBsearch(length: number, compare: (index: number) => number, before: boolean): number {
+  let low = 0;
+  let high = length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    const order = compare(middle);
+    if (order < 0 || (order === 0 && !before)) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
+}
+
+function gdPackedPrint(parts: readonly string[]): string {
+  return `[${parts.join(", ")}]`;
+}
+
+function gdUtf8Bytes(text: string): number[] {
+  const bytes: number[] = [];
+  for (let index = 0; index < text.length; index += 1) {
+    let code = text.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+        index += 1;
+      }
+    }
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code < 0x10000) {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 0x3f), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    }
+  }
+  return bytes;
+}
+
+function gdInt32ToBytes(value: number): number[] {
+  const bits = value >>> 0;
+  return [bits & 0xff, (bits >>> 8) & 0xff, (bits >>> 16) & 0xff, (bits >>> 24) & 0xff];
+}
+
+function gdFloat32ToBytes(value: number): number[] {
+  const rounded = Math.fround(value);
+  let bits: number;
+  if (Number.isNaN(rounded)) {
+    bits = 0x7fc00000;
+  } else if (rounded === Number.POSITIVE_INFINITY) {
+    bits = 0x7f800000;
+  } else if (rounded === Number.NEGATIVE_INFINITY) {
+    bits = 0xff800000;
+  } else if (rounded === 0) {
+    bits = Object.is(rounded, -0) ? 0x80000000 : 0;
+  } else {
+    const negative = rounded < 0;
+    const magnitude = Math.abs(rounded);
+    const signBit = negative ? 0x80000000 : 0;
+    if (magnitude < Math.pow(2, -126)) {
+      const fraction = magnitude / Math.pow(2, -149);
+      bits = signBit | fraction;
+    } else {
+      let exponent = Math.floor(Math.log2(magnitude));
+      if (magnitude < Math.pow(2, exponent)) exponent -= 1;
+      if (magnitude >= Math.pow(2, exponent + 1)) exponent += 1;
+      const fraction = (magnitude / Math.pow(2, exponent) - 1) * Math.pow(2, 23);
+      bits = signBit | ((exponent + 127) << 23) | fraction;
+    }
+  }
+  const unsigned = bits >>> 0;
+  return [unsigned & 0xff, (unsigned >>> 8) & 0xff, (unsigned >>> 16) & 0xff, (unsigned >>> 24) & 0xff];
+}
+
+function gdPackedStringOf(value: GdElement): string {
+  if (typeof value !== "string") throw new TypeError("PackedStringArray only accepts String values");
+  return value;
+}
+
+function gdPackedInt32Of(value: GdElement): number {
+  if (typeof value !== "number") throw new TypeError("PackedInt32Array only accepts int values");
+  return Math.trunc(value) | 0;
+}
+
+function gdPackedFloat32Of(value: GdElement): number {
+  if (typeof value !== "number") throw new TypeError("PackedFloat32Array only accepts int or float values");
+  return Math.fround(value);
+}
+
+function gdPackedByteOf(value: GdElement): number {
+  if (typeof value !== "number") throw new TypeError("PackedByteArray only accepts int values");
+  return Math.trunc(value) & 0xff;
+}
+
+export class GdPackedByteArray {
+  private items: number[];
+
+  constructor(items: readonly GdElement[] = []) {
+    this.items = [];
+    for (const item of items) {
+      this.items.push(gdPackedByteOf(item));
+    }
+  }
+
+  values(): readonly number[] {
+    return this.items;
+  }
+
+  copy(): GdPackedByteArray {
+    return new GdPackedByteArray(this.items);
+  }
+
+  equals(other: GdPackedByteArray): boolean {
+    if (this.items.length !== other.items.length) return false;
+    for (let index = 0; index < this.items.length; index += 1) {
+      if (this.items[index] !== other.items[index]) return false;
+    }
+    return true;
+  }
+
+  size(): number {
+    return this.items.length;
+  }
+
+  get(index: number): number {
+    const value = this.items[gdPackedIndex(this.items.length, index, "PackedByteArray")];
+    if (value === undefined) throw new RangeError("PackedByteArray index out of range");
+    return value;
+  }
+
+  set(index: number, value: GdElement): void {
+    this.items[gdPackedIndex(this.items.length, index, "PackedByteArray")] = gdPackedByteOf(value);
+  }
+
+  toPrintString(): string {
+    return gdPackedPrint(this.items.map((value) => gdFormatInt(value)));
+  }
+}
+
+export class GdPackedInt32Array {
+  private items: number[];
+
+  constructor(items: readonly GdElement[] = []) {
+    this.items = [];
+    for (const item of items) {
+      this.items.push(gdPackedInt32Of(item));
+    }
+  }
+
+  values(): readonly number[] {
+    return this.items;
+  }
+
+  copy(): GdPackedInt32Array {
+    return new GdPackedInt32Array(this.items);
+  }
+
+  concat(other: GdPackedInt32Array): GdPackedInt32Array {
+    const merged: number[] = [];
+    for (const value of this.items) merged.push(value);
+    for (const value of other.items) merged.push(value);
+    return new GdPackedInt32Array(merged);
+  }
+
+  equals(other: GdPackedInt32Array): boolean {
+    if (this.items.length !== other.items.length) return false;
+    for (let index = 0; index < this.items.length; index += 1) {
+      if (this.items[index] !== other.items[index]) return false;
+    }
+    return true;
+  }
+
+  append(value: GdElement): boolean {
+    this.items.push(gdPackedInt32Of(value));
+    return false;
+  }
+
+  pushBack(value: GdElement): boolean {
+    return this.append(value);
+  }
+
+  appendArray(other: GdPackedInt32Array): void {
+    for (const value of other.items) this.items.push(value);
+  }
+
+  bsearch(value: GdElement, before = true): number {
+    const target = gdPackedInt32Of(value);
+    return gdPackedBsearch(this.items.length, (index) => (this.items[index] ?? 0) - target, before);
+  }
+
+  clear(): void {
+    this.items = [];
+  }
+
+  count(value: GdElement): number {
+    const target = gdPackedInt32Of(value);
+    let total = 0;
+    for (const item of this.items) {
+      if (item === target) total += 1;
+    }
+    return total;
+  }
+
+  duplicate(): GdPackedInt32Array {
+    return this.copy();
+  }
+
+  erase(value: GdElement): boolean {
+    const target = gdPackedInt32Of(value);
+    for (let index = 0; index < this.items.length; index += 1) {
+      if (this.items[index] === target) {
+        this.items.splice(index, 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  fill(value: GdElement): void {
+    const target = gdPackedInt32Of(value);
+    for (let index = 0; index < this.items.length; index += 1) {
+      this.items[index] = target;
+    }
+  }
+
+  find(value: GdElement, from = 0): number {
+    const target = gdPackedInt32Of(value);
+    const offset = from < 0 ? this.items.length + from : from;
+    if (offset < 0 || offset >= this.items.length) return -1;
+    for (let index = offset; index < this.items.length; index += 1) {
+      if (this.items[index] === target) return index;
+    }
+    return -1;
+  }
+
+  get(index: number): number {
+    const value = this.items[gdPackedIndex(this.items.length, index, "PackedInt32Array")];
+    if (value === undefined) throw new RangeError("PackedInt32Array index out of range");
+    return value;
+  }
+
+  has(value: GdElement): boolean {
+    return this.find(value) !== -1;
+  }
+
+  insert(atIndex: number, value: GdElement): number {
+    if (!Number.isInteger(atIndex) || atIndex < 0 || atIndex > this.items.length) return 31;
+    this.items.splice(atIndex, 0, gdPackedInt32Of(value));
+    return 0;
+  }
+
+  isEmpty(): boolean {
+    return this.items.length === 0;
+  }
+
+  removeAt(index: number): void {
+    this.items.splice(gdPackedIndex(this.items.length, index, "PackedInt32Array"), 1);
+  }
+
+  resize(newSize: number): number {
+    if (!Number.isInteger(newSize) || newSize < 0) return 31;
+    if (newSize < this.items.length) {
+      this.items.length = newSize;
+      return 0;
+    }
+    while (this.items.length < newSize) this.items.push(0);
+    return 0;
+  }
+
+  reverse(): void {
+    this.items.reverse();
+  }
+
+  rfind(value: GdElement, from = -1): number {
+    const target = gdPackedInt32Of(value);
+    const offset = from < 0 ? this.items.length + from : from;
+    if (offset < 0 || offset >= this.items.length) return -1;
+    for (let index = offset; index >= 0; index -= 1) {
+      if (this.items[index] === target) return index;
+    }
+    return -1;
+  }
+
+  set(index: number, value: GdElement): void {
+    this.items[gdPackedIndex(this.items.length, index, "PackedInt32Array")] = gdPackedInt32Of(value);
+  }
+
+  size(): number {
+    return this.items.length;
+  }
+
+  slice(begin: number, end = 2147483647): GdPackedInt32Array {
+    const start = gdPackedSliceStart(this.items.length, begin);
+    const stop = gdPackedSliceStart(this.items.length, end);
+    const result: number[] = [];
+    for (let index = start; index < stop; index += 1) {
+      const value = this.items[index];
+      if (value !== undefined) result.push(value);
+    }
+    return new GdPackedInt32Array(result);
+  }
+
+  sort(): void {
+    for (let index = 1; index < this.items.length; index += 1) {
+      const current = this.items[index];
+      if (current === undefined) continue;
+      let position = index - 1;
+      while (position >= 0) {
+        const previous = this.items[position];
+        if (previous === undefined || previous <= current) break;
+        this.items[position + 1] = previous;
+        position -= 1;
+      }
+      this.items[position + 1] = current;
+    }
+  }
+
+  toByteArray(): GdPackedByteArray {
+    const bytes: number[] = [];
+    for (const value of this.items) {
+      for (const byte of gdInt32ToBytes(value)) bytes.push(byte);
+    }
+    return new GdPackedByteArray(bytes);
+  }
+
+  toPrintString(): string {
+    return gdPackedPrint(this.items.map((value) => gdFormatInt(value)));
+  }
+}
+
+export class GdPackedFloat32Array {
+  private items: number[];
+
+  constructor(items: readonly GdElement[] = []) {
+    this.items = [];
+    for (const item of items) {
+      this.items.push(gdPackedFloat32Of(item));
+    }
+  }
+
+  values(): readonly number[] {
+    return this.items;
+  }
+
+  copy(): GdPackedFloat32Array {
+    return new GdPackedFloat32Array(this.items);
+  }
+
+  concat(other: GdPackedFloat32Array): GdPackedFloat32Array {
+    const merged: number[] = [];
+    for (const value of this.items) merged.push(value);
+    for (const value of other.items) merged.push(value);
+    return new GdPackedFloat32Array(merged);
+  }
+
+  equals(other: GdPackedFloat32Array): boolean {
+    if (this.items.length !== other.items.length) return false;
+    for (let index = 0; index < this.items.length; index += 1) {
+      if (this.items[index] !== other.items[index]) return false;
+    }
+    return true;
+  }
+
+  append(value: GdElement): boolean {
+    this.items.push(gdPackedFloat32Of(value));
+    return false;
+  }
+
+  pushBack(value: GdElement): boolean {
+    return this.append(value);
+  }
+
+  appendArray(other: GdPackedFloat32Array): void {
+    for (const value of other.items) this.items.push(value);
+  }
+
+  bsearch(value: GdElement, before = true): number {
+    const target = gdPackedFloat32Of(value);
+    return gdPackedBsearch(this.items.length, (index) => (this.items[index] ?? 0) - target, before);
+  }
+
+  clear(): void {
+    this.items = [];
+  }
+
+  count(value: GdElement): number {
+    const target = gdPackedFloat32Of(value);
+    let total = 0;
+    for (const item of this.items) {
+      if (item === target) total += 1;
+    }
+    return total;
+  }
+
+  duplicate(): GdPackedFloat32Array {
+    return this.copy();
+  }
+
+  erase(value: GdElement): boolean {
+    const target = gdPackedFloat32Of(value);
+    for (let index = 0; index < this.items.length; index += 1) {
+      if (this.items[index] === target) {
+        this.items.splice(index, 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  fill(value: GdElement): void {
+    const target = gdPackedFloat32Of(value);
+    for (let index = 0; index < this.items.length; index += 1) {
+      this.items[index] = target;
+    }
+  }
+
+  find(value: GdElement, from = 0): number {
+    const target = gdPackedFloat32Of(value);
+    const offset = from < 0 ? this.items.length + from : from;
+    if (offset < 0 || offset >= this.items.length) return -1;
+    for (let index = offset; index < this.items.length; index += 1) {
+      if (this.items[index] === target) return index;
+    }
+    return -1;
+  }
+
+  get(index: number): number {
+    const value = this.items[gdPackedIndex(this.items.length, index, "PackedFloat32Array")];
+    if (value === undefined) throw new RangeError("PackedFloat32Array index out of range");
+    return value;
+  }
+
+  has(value: GdElement): boolean {
+    return this.find(value) !== -1;
+  }
+
+  insert(atIndex: number, value: GdElement): number {
+    if (!Number.isInteger(atIndex) || atIndex < 0 || atIndex > this.items.length) return 31;
+    this.items.splice(atIndex, 0, gdPackedFloat32Of(value));
+    return 0;
+  }
+
+  isEmpty(): boolean {
+    return this.items.length === 0;
+  }
+
+  removeAt(index: number): void {
+    this.items.splice(gdPackedIndex(this.items.length, index, "PackedFloat32Array"), 1);
+  }
+
+  resize(newSize: number): number {
+    if (!Number.isInteger(newSize) || newSize < 0) return 31;
+    if (newSize < this.items.length) {
+      this.items.length = newSize;
+      return 0;
+    }
+    while (this.items.length < newSize) this.items.push(0);
+    return 0;
+  }
+
+  reverse(): void {
+    this.items.reverse();
+  }
+
+  rfind(value: GdElement, from = -1): number {
+    const target = gdPackedFloat32Of(value);
+    const offset = from < 0 ? this.items.length + from : from;
+    if (offset < 0 || offset >= this.items.length) return -1;
+    for (let index = offset; index >= 0; index -= 1) {
+      if (this.items[index] === target) return index;
+    }
+    return -1;
+  }
+
+  set(index: number, value: GdElement): void {
+    this.items[gdPackedIndex(this.items.length, index, "PackedFloat32Array")] = gdPackedFloat32Of(value);
+  }
+
+  size(): number {
+    return this.items.length;
+  }
+
+  slice(begin: number, end = 2147483647): GdPackedFloat32Array {
+    const start = gdPackedSliceStart(this.items.length, begin);
+    const stop = gdPackedSliceStart(this.items.length, end);
+    const result: number[] = [];
+    for (let index = start; index < stop; index += 1) {
+      const value = this.items[index];
+      if (value !== undefined) result.push(value);
+    }
+    return new GdPackedFloat32Array(result);
+  }
+
+  sort(): void {
+    for (let index = 1; index < this.items.length; index += 1) {
+      const current = this.items[index];
+      if (current === undefined) continue;
+      let position = index - 1;
+      while (position >= 0) {
+        const previous = this.items[position];
+        if (previous === undefined || previous <= current) break;
+        this.items[position + 1] = previous;
+        position -= 1;
+      }
+      this.items[position + 1] = current;
+    }
+  }
+
+  toByteArray(): GdPackedByteArray {
+    const bytes: number[] = [];
+    for (const value of this.items) {
+      for (const byte of gdFloat32ToBytes(value)) bytes.push(byte);
+    }
+    return new GdPackedByteArray(bytes);
+  }
+
+  toPrintString(): string {
+    return gdPackedPrint(this.items.map((value) => gdFormatFloat(value)));
+  }
+}
+
+export class GdPackedStringArray {
+  private items: string[];
+
+  constructor(items: readonly GdElement[] = []) {
+    this.items = [];
+    for (const item of items) {
+      this.items.push(gdPackedStringOf(item));
+    }
+  }
+
+  values(): readonly string[] {
+    return this.items;
+  }
+
+  copy(): GdPackedStringArray {
+    return new GdPackedStringArray(this.items);
+  }
+
+  concat(other: GdPackedStringArray): GdPackedStringArray {
+    const merged: string[] = [];
+    for (const value of this.items) merged.push(value);
+    for (const value of other.items) merged.push(value);
+    return new GdPackedStringArray(merged);
+  }
+
+  equals(other: GdPackedStringArray): boolean {
+    if (this.items.length !== other.items.length) return false;
+    for (let index = 0; index < this.items.length; index += 1) {
+      if (this.items[index] !== other.items[index]) return false;
+    }
+    return true;
+  }
+
+  append(value: GdElement): boolean {
+    this.items.push(gdPackedStringOf(value));
+    return false;
+  }
+
+  pushBack(value: GdElement): boolean {
+    return this.append(value);
+  }
+
+  appendArray(other: GdPackedStringArray): void {
+    for (const value of other.items) this.items.push(value);
+  }
+
+  bsearch(value: GdElement, before = true): number {
+    const target = gdPackedStringOf(value);
+    return gdPackedBsearch(
+      this.items.length,
+      (index) => {
+        const item = this.items[index] ?? "";
+        return item < target ? -1 : item > target ? 1 : 0;
+      },
+      before,
+    );
+  }
+
+  clear(): void {
+    this.items = [];
+  }
+
+  count(value: GdElement): number {
+    const target = gdPackedStringOf(value);
+    let total = 0;
+    for (const item of this.items) {
+      if (item === target) total += 1;
+    }
+    return total;
+  }
+
+  duplicate(): GdPackedStringArray {
+    return this.copy();
+  }
+
+  erase(value: GdElement): boolean {
+    const target = gdPackedStringOf(value);
+    for (let index = 0; index < this.items.length; index += 1) {
+      if (this.items[index] === target) {
+        this.items.splice(index, 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  fill(value: GdElement): void {
+    const target = gdPackedStringOf(value);
+    for (let index = 0; index < this.items.length; index += 1) {
+      this.items[index] = target;
+    }
+  }
+
+  find(value: GdElement, from = 0): number {
+    const target = gdPackedStringOf(value);
+    const offset = from < 0 ? this.items.length + from : from;
+    if (offset < 0 || offset >= this.items.length) return -1;
+    for (let index = offset; index < this.items.length; index += 1) {
+      if (this.items[index] === target) return index;
+    }
+    return -1;
+  }
+
+  get(index: number): string {
+    const value = this.items[gdPackedIndex(this.items.length, index, "PackedStringArray")];
+    if (value === undefined) throw new RangeError("PackedStringArray index out of range");
+    return value;
+  }
+
+  has(value: GdElement): boolean {
+    return this.find(value) !== -1;
+  }
+
+  insert(atIndex: number, value: GdElement): number {
+    if (!Number.isInteger(atIndex) || atIndex < 0 || atIndex > this.items.length) return 31;
+    this.items.splice(atIndex, 0, gdPackedStringOf(value));
+    return 0;
+  }
+
+  isEmpty(): boolean {
+    return this.items.length === 0;
+  }
+
+  removeAt(index: number): void {
+    this.items.splice(gdPackedIndex(this.items.length, index, "PackedStringArray"), 1);
+  }
+
+  resize(newSize: number): number {
+    if (!Number.isInteger(newSize) || newSize < 0) return 31;
+    if (newSize < this.items.length) {
+      this.items.length = newSize;
+      return 0;
+    }
+    while (this.items.length < newSize) this.items.push("");
+    return 0;
+  }
+
+  reverse(): void {
+    this.items.reverse();
+  }
+
+  rfind(value: GdElement, from = -1): number {
+    const target = gdPackedStringOf(value);
+    const offset = from < 0 ? this.items.length + from : from;
+    if (offset < 0 || offset >= this.items.length) return -1;
+    for (let index = offset; index >= 0; index -= 1) {
+      if (this.items[index] === target) return index;
+    }
+    return -1;
+  }
+
+  set(index: number, value: GdElement): void {
+    this.items[gdPackedIndex(this.items.length, index, "PackedStringArray")] = gdPackedStringOf(value);
+  }
+
+  size(): number {
+    return this.items.length;
+  }
+
+  slice(begin: number, end = 2147483647): GdPackedStringArray {
+    const start = gdPackedSliceStart(this.items.length, begin);
+    const stop = gdPackedSliceStart(this.items.length, end);
+    const result: string[] = [];
+    for (let index = start; index < stop; index += 1) {
+      const value = this.items[index];
+      if (value !== undefined) result.push(value);
+    }
+    return new GdPackedStringArray(result);
+  }
+
+  sort(): void {
+    for (let index = 1; index < this.items.length; index += 1) {
+      const current = this.items[index];
+      if (current === undefined) continue;
+      let position = index - 1;
+      while (position >= 0) {
+        const previous = this.items[position];
+        if (previous === undefined || previous <= current) break;
+        this.items[position + 1] = previous;
+        position -= 1;
+      }
+      this.items[position + 1] = current;
+    }
+  }
+
+  toByteArray(): GdPackedByteArray {
+    const bytes: number[] = [];
+    for (const value of this.items) {
+      for (const byte of gdUtf8Bytes(value)) bytes.push(byte);
+      bytes.push(0);
+    }
+    return new GdPackedByteArray(bytes);
+  }
+
+  toPrintString(): string {
+    return gdPackedPrint(this.items.map((value) => JSON.stringify(value)));
   }
 }
 

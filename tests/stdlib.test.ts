@@ -1,4 +1,17 @@
-import { GdArray, GdDict, gdJsonParse, gdJsonStringify, gdRange, variantInt, variantToPrint, variantTypeCode } from "@gds2js/containers";
+import {
+  GdArray,
+  GdDict,
+  GdPackedByteArray,
+  GdPackedFloat32Array,
+  GdPackedInt32Array,
+  GdPackedStringArray,
+  gdJsonParse,
+  gdJsonStringify,
+  gdRange,
+  variantInt,
+  variantToPrint,
+  variantTypeCode,
+} from "@gds2js/containers";
 import { createNodeHost } from "@gds2js/host-node";
 import { createScriptcHost } from "@gds2js/host-scriptc";
 import { createWebHost } from "@gds2js/host-web";
@@ -385,5 +398,90 @@ describe("P12 JSON contracts", () => {
 
   it("throws on invalid JSON", () => {
     expect(() => gdJsonParse("{oops")).toThrow(SyntaxError);
+  });
+});
+
+describe("P13 packed array contracts", () => {
+  it("prints packed arrays like Godot", () => {
+    expect(new GdPackedStringArray(["a", "b"]).toPrintString()).toBe('["a", "b"]');
+    expect(new GdPackedInt32Array([1, 2, 3]).toPrintString()).toBe("[1, 2, 3]");
+    expect(new GdPackedFloat32Array([1.5, 2.0, 0.1]).toPrintString()).toBe("[1.5, 2.0, 0.10000000149012]");
+    expect(new GdPackedFloat32Array([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]).toPrintString()).toBe(
+      "[nan, inf, -inf]",
+    );
+    expect(new GdPackedByteArray([256, -1, 255]).toPrintString()).toBe("[0, 255, 255]");
+    expect(new GdPackedInt32Array().toPrintString()).toBe("[]");
+  });
+
+  it("matches Godot float32 rounding and int32 wrapping", () => {
+    expect(new GdPackedFloat32Array([1 / 3]).toPrintString()).toBe("[0.33333334326744]");
+    expect(new GdPackedFloat32Array([0.1 + 0.2]).toPrintString()).toBe("[0.30000001192093]");
+    expect(new GdPackedInt32Array([2147483648]).toPrintString()).toBe("[-2147483648]");
+    expect(new GdPackedInt32Array([1.9, -2.9]).toPrintString()).toBe("[1, -2]");
+  });
+
+  it("aliases on assignment like the pinned Godot build", () => {
+    const source = new GdPackedInt32Array([1, 2]);
+    const alias = source;
+    alias.append(3);
+    expect(source.toPrintString()).toBe("[1, 2, 3]");
+  });
+
+  it("honours the shared method whitelist", () => {
+    const values = new GdPackedInt32Array([3, 1, 2]);
+    values.sort();
+    expect(values.toPrintString()).toBe("[1, 2, 3]");
+    expect(values.bsearch(2)).toBe(1);
+    expect(values.find(2)).toBe(1);
+    expect(values.rfind(1)).toBe(0);
+    expect(values.has(9)).toBe(false);
+    expect(values.count(1)).toBe(1);
+    expect(values.slice(1).toPrintString()).toBe("[2, 3]");
+    expect(values.slice(-1).toPrintString()).toBe("[3]");
+    expect(values.append(4)).toBe(false);
+    expect(values.toPrintString()).toBe("[1, 2, 3, 4]");
+    expect(values.erase(4)).toBe(true);
+    expect(values.insert(1, 9)).toBe(0);
+    expect(values.toPrintString()).toBe("[1, 9, 2, 3]");
+    expect(values.insert(99, 9)).toBe(31);
+    expect(values.resize(-1)).toBe(31);
+    values.reverse();
+    expect(values.toPrintString()).toBe("[3, 2, 9, 1]");
+    const duplicate = values.duplicate();
+    duplicate.clear();
+    expect(duplicate.isEmpty()).toBe(true);
+    expect(values.toPrintString()).toBe("[3, 2, 9, 1]");
+    expect(values.equals(new GdPackedInt32Array([3, 2, 9, 1]))).toBe(true);
+    expect(values.concat(new GdPackedInt32Array([7])).toPrintString()).toBe("[3, 2, 9, 1, 7]");
+  });
+
+  it("rejects out-of-range indices explicitly", () => {
+    const values = new GdPackedStringArray(["a"]);
+    expect(() => values.get(2)).toThrow(RangeError);
+    expect(() => values.set(-2, "b")).toThrow(RangeError);
+    expect(() => values.removeAt(1)).toThrow(RangeError);
+  });
+
+  it("encodes to bytes with Godot layout", () => {
+    expect(new GdPackedStringArray(["a", "b"]).toByteArray().toPrintString()).toBe("[97, 0, 98, 0]");
+    expect(new GdPackedStringArray(["é", ""]).toByteArray().toPrintString()).toBe("[195, 169, 0, 0]");
+    expect(new GdPackedInt32Array([1, 2]).toByteArray().toPrintString()).toBe("[1, 0, 0, 0, 2, 0, 0, 0]");
+    expect(new GdPackedInt32Array([-1]).toByteArray().toPrintString()).toBe("[255, 255, 255, 255]");
+    expect(new GdPackedFloat32Array([1.0, 2.25]).toByteArray().toPrintString()).toBe("[0, 0, 128, 63, 0, 0, 16, 64]");
+    expect(new GdPackedFloat32Array([0.1]).toByteArray().toPrintString()).toBe("[205, 204, 204, 61]");
+    expect(new GdPackedFloat32Array([Number.NaN]).toByteArray().toPrintString()).toBe("[0, 0, 192, 127]");
+  });
+});
+
+describe("P13 float formatting contracts", () => {
+  it("matches Godot num_real decimals for both float64 and float32 values", () => {
+    expect(gdFormatFloat(1 / 3)).toBe("0.33333333333333");
+    expect(gdFormatFloat(1234.5678)).toBe("1234.5678");
+    expect(gdFormatFloat(1234.5677490234375)).toBe("1234.56774902344");
+    expect(gdFormatFloat(0.000123456004075706)).toBe("0.00012345600408");
+    expect(gdFormatFloat(123456.7890625)).toBe("123456.7890625");
+    expect(gdFormatFloat(2)).toBe("2.0");
+    expect(gdFormatFloat(-0)).toBe("0.0");
+    expect(gdFormatFloat(1e20)).toBe("100000000000000000000.0");
   });
 });
