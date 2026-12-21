@@ -1,4 +1,4 @@
-import { gdFormatBool, gdFormatFloat, gdFormatInt, gdFormatNull, gdIntAdd } from "@gds2js/runtime";
+import { gdFormatBool, gdFormatFloat, gdFormatInt, gdFormatNull, gdIntAdd, type Host } from "@gds2js/runtime";
 
 export type GdKey = number | string;
 
@@ -12,8 +12,12 @@ export type Variant =
 
 export type GdElement = number | string | boolean | null | Variant | GdArray | GdDict;
 
+function gdQuoteString(value: string): string {
+  return JSON.stringify(value).replace(/'/g, "\\'");
+}
+
 function gdKeyToPrint(key: GdKey): string {
-  return typeof key === "string" ? JSON.stringify(key) : String(key);
+  return typeof key === "string" ? gdQuoteString(key) : String(key);
 }
 
 function gdElementToPrint(value: GdElement | GdArray | GdDict, quoteStrings: boolean): string {
@@ -24,7 +28,7 @@ function gdElementToPrint(value: GdElement | GdArray | GdDict, quoteStrings: boo
     return gdFormatInt(value);
   }
   if (typeof value === "string") {
-    return quoteStrings ? JSON.stringify(value) : value;
+    return quoteStrings ? gdQuoteString(value) : value;
   }
   if (typeof value === "boolean") {
     return gdFormatBool(value);
@@ -34,6 +38,9 @@ function gdElementToPrint(value: GdElement | GdArray | GdDict, quoteStrings: boo
   }
   if (value instanceof GdDict) {
     return value.toPrintString();
+  }
+  if (value.kind === "string") {
+    return quoteStrings ? gdQuoteString(value.value) : value.value;
   }
   return variantToPrint(value);
 }
@@ -1534,7 +1541,7 @@ export class GdPackedStringArray {
   }
 
   toPrintString(): string {
-    return gdPackedPrint(this.items.map((value) => JSON.stringify(value)));
+    return gdPackedPrint(this.items.map((value) => gdQuoteString(value)));
   }
 }
 
@@ -1744,3 +1751,256 @@ export function variantAdd(left: Variant, right: Variant): Variant {
 }
 
 export * from "./math.ts";
+
+
+// ---------------------------------------------------------------------------
+// P14 Time helpers (Godot 4.6 core/os/time.cpp semantics)
+// ---------------------------------------------------------------------------
+
+const GD_MONTH_DAYS_TABLE: readonly (readonly number[])[] = [
+  [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31],
+  [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31],
+];
+const GD_UNIX_EPOCH_YEAR = 1970;
+const GD_WEEKDAY_THURSDAY = 4;
+
+function gdTimeTruncDiv(value: number, divisor: number): number {
+  return Math.trunc(value / divisor);
+}
+
+function gdIsLeapYear(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+}
+
+function gdTotalLeapDays(year: number): number {
+  if (year > 0) {
+    const previous = year - 1;
+    return 1 + (gdTimeTruncDiv(previous, 4) - gdTimeTruncDiv(previous, 100) + gdTimeTruncDiv(previous, 400));
+  }
+  return gdTimeTruncDiv(year, 4) - gdTimeTruncDiv(year, 100) + gdTimeTruncDiv(year, 400);
+}
+
+function gdYearToDays(year: number): number {
+  return year * 365 + gdTotalLeapDays(year);
+}
+
+function gdDaysToYear(days: number): number {
+  let year = gdTimeTruncDiv(400 * days, gdYearToDays(400));
+  if (year < 0) {
+    year -= 1;
+  }
+  if (gdYearToDays(year) > days) {
+    year -= 1;
+  }
+  if (gdYearToDays(year + 1) <= days) {
+    year += 1;
+  }
+  return year;
+}
+
+function gdPosMod(value: number, modulo: number): number {
+  const remainder = value % modulo;
+  return remainder < 0 ? remainder + modulo : remainder;
+}
+
+interface GdTimeYmd {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+  readonly weekday: number;
+  readonly dayNumber: number;
+}
+
+function gdUnixToYmd(unixTime: number): GdTimeYmd {
+  const dayNumber = Math.floor(unixTime / 86400);
+  let dayOfYear = dayNumber + gdYearToDays(GD_UNIX_EPOCH_YEAR);
+  const year = gdDaysToYear(dayOfYear);
+  dayOfYear -= gdYearToDays(year);
+  const leap = gdIsLeapYear(year) ? 1 : 0;
+  let monthIndex = 0;
+  for (;;) {
+    const monthDays = GD_MONTH_DAYS_TABLE[leap]?.[monthIndex] ?? 0;
+    if (dayOfYear < monthDays) {
+      break;
+    }
+    dayOfYear -= monthDays;
+    monthIndex += 1;
+  }
+  return {
+    year,
+    month: monthIndex + 1,
+    day: dayOfYear + 1,
+    weekday: gdPosMod(dayNumber + GD_WEEKDAY_THURSDAY, 7),
+    dayNumber,
+  };
+}
+
+function gdUnixToHms(unixTime: number): readonly [number, number, number] {
+  const dayClock = gdPosMod(unixTime, 86400);
+  const second = dayClock % 60;
+  const minute = Math.floor(dayClock / 60) % 60;
+  const hour = Math.floor(dayClock / 3600);
+  return [hour, minute, second];
+}
+
+function gdPadNumber(value: number, width: number): string {
+  if (value < 0) {
+    return `-${String(-value).padStart(width - 1, "0")}`;
+  }
+  return String(value).padStart(width, "0");
+}
+
+function gdDatetimeString(ymd: GdTimeYmd, hms: readonly [number, number, number], useSpace: boolean): string {
+  const separator = useSpace ? " " : "T";
+  const date = `${gdPadNumber(ymd.year, 4)}-${gdPadNumber(ymd.month, 2)}-${gdPadNumber(ymd.day, 2)}`;
+  const time = `${gdPadNumber(hms[0], 2)}:${gdPadNumber(hms[1], 2)}:${gdPadNumber(hms[2], 2)}`;
+  return `${date}${separator}${time}`;
+}
+
+function gdDateString(ymd: GdTimeYmd): string {
+  return `${gdPadNumber(ymd.year, 4)}-${gdPadNumber(ymd.month, 2)}-${gdPadNumber(ymd.day, 2)}`;
+}
+
+function gdTimeString(hms: readonly [number, number, number]): string {
+  return `${gdPadNumber(hms[0], 2)}:${gdPadNumber(hms[1], 2)}:${gdPadNumber(hms[2], 2)}`;
+}
+
+function gdYmdToDayNumber(year: number, month: number, day: number): number {
+  let dayNumber = day - 1;
+  const leap = gdIsLeapYear(year) ? 1 : 0;
+  for (let index = 0; index < month - 1; index += 1) {
+    dayNumber += GD_MONTH_DAYS_TABLE[leap]?.[index] ?? 0;
+  }
+  dayNumber += gdYearToDays(year);
+  dayNumber -= gdYearToDays(GD_UNIX_EPOCH_YEAR);
+  return dayNumber;
+}
+
+function gdDatetimeDict(ymd: GdTimeYmd, hms: readonly [number, number, number]): GdDict {
+  return new GdDict(
+    [
+      ["year", ymd.year],
+      ["month", ymd.month],
+      ["day", ymd.day],
+      ["weekday", ymd.weekday],
+      ["hour", hms[0]],
+      ["minute", hms[1]],
+      ["second", hms[2]],
+    ],
+    "int",
+  );
+}
+
+export function gdTimeUnixFromDatetimeDict(datetime: GdDict): number {
+  if (datetime.size() === 0) {
+    return 0;
+  }
+  const read = (key: string, fallback: number): number => {
+    if (!datetime.has(key)) {
+      return fallback;
+    }
+    const value = datetime.get(key);
+    return typeof value === "number" ? value : fallback;
+  };
+  const year = read("year", GD_UNIX_EPOCH_YEAR);
+  const month = read("month", 1);
+  const day = read("day", 1);
+  const hour = read("hour", 0);
+  const minute = read("minute", 0);
+  const second = read("second", 0);
+  if (month < 1 || month > 12 || hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
+    return 0;
+  }
+  const daysInMonth = GD_MONTH_DAYS_TABLE[gdIsLeapYear(year) ? 1 : 0]?.[month - 1] ?? 0;
+  if (day < 1 || day > daysInMonth) {
+    return 0;
+  }
+  const dayNumber = gdYmdToDayNumber(year, month, day);
+  return dayNumber * 86400 + hour * 3600 + minute * 60 + second;
+}
+
+export function gdTimeDatetimeDictFromUnix(unixTime: number): GdDict {
+  return gdDatetimeDict(gdUnixToYmd(unixTime), gdUnixToHms(unixTime));
+}
+
+export function gdTimeDateDictFromUnix(unixTime: number): GdDict {
+  const ymd = gdUnixToYmd(unixTime);
+  return new GdDict(
+    [
+      ["year", ymd.year],
+      ["month", ymd.month],
+      ["day", ymd.day],
+      ["weekday", ymd.weekday],
+    ],
+    "int",
+  );
+}
+
+export function gdTimeTimeDictFromUnix(unixTime: number): GdDict {
+  const hms = gdUnixToHms(unixTime);
+  return new GdDict(
+    [
+      ["hour", hms[0]],
+      ["minute", hms[1]],
+      ["second", hms[2]],
+    ],
+    "int",
+  );
+}
+
+export function gdTimeDateStringFromUnix(unixTime: number): string {
+  return gdDateString(gdUnixToYmd(unixTime));
+}
+
+export function gdTimeTimeStringFromUnix(unixTime: number): string {
+  return gdTimeString(gdUnixToHms(unixTime));
+}
+
+export function gdTimeDatetimeStringFromUnix(unixTime: number, useSpace: boolean): string {
+  return gdDatetimeString(gdUnixToYmd(unixTime), gdUnixToHms(unixTime), useSpace);
+}
+
+function gdSystemUnix(host: Host, utc: boolean): number {
+  const seconds = Math.floor(host.os.unixTime());
+  if (utc) {
+    return seconds;
+  }
+  return seconds + host.os.timeZoneBias() * 60;
+}
+
+export function gdTimeDatetimeDictFromSystem(host: Host, utc: boolean): GdDict {
+  const unixTime = gdSystemUnix(host, utc);
+  const dict = gdDatetimeDict(gdUnixToYmd(unixTime), gdUnixToHms(unixTime));
+  dict.set("dst", false);
+  return dict;
+}
+
+export function gdTimeDateDictFromSystem(host: Host, utc: boolean): GdDict {
+  return gdTimeDateDictFromUnix(gdSystemUnix(host, utc));
+}
+
+export function gdTimeTimeDictFromSystem(host: Host, utc: boolean): GdDict {
+  return gdTimeTimeDictFromUnix(gdSystemUnix(host, utc));
+}
+
+export function gdTimeDateStringFromSystem(host: Host, utc: boolean): string {
+  return gdTimeDateStringFromUnix(gdSystemUnix(host, utc));
+}
+
+export function gdTimeTimeStringFromSystem(host: Host, utc: boolean): string {
+  return gdTimeTimeStringFromUnix(gdSystemUnix(host, utc));
+}
+
+export function gdTimeDatetimeStringFromSystem(host: Host, utc: boolean, useSpace: boolean): string {
+  return gdTimeDatetimeStringFromUnix(gdSystemUnix(host, utc), useSpace);
+}
+
+export function gdTimeZoneFromSystem(host: Host): GdDict {
+  return new GdDict(
+    [
+      ["bias", variantInt(host.os.timeZoneBias())],
+      ["name", variantString(host.os.timeZoneName())],
+    ],
+    undefined,
+  );
+}

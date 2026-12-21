@@ -15,6 +15,15 @@ import {
   gdJsonParse,
   gdJsonStringify,
   gdRange,
+  gdTimeDateStringFromUnix,
+  gdTimeDateStringFromSystem,
+  gdTimeDatetimeDictFromSystem,
+  gdTimeDatetimeDictFromUnix,
+  gdTimeDatetimeStringFromUnix,
+  gdTimeTimeDictFromUnix,
+  gdTimeTimeStringFromUnix,
+  gdTimeUnixFromDatetimeDict,
+  gdTimeZoneFromSystem,
   variantInt,
   variantToPrint,
   variantTypeCode,
@@ -90,6 +99,9 @@ import {
   type Host,
   type HostConfig,
 } from "@gds2js/runtime";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 describe("runtime contracts", () => {
@@ -804,5 +816,214 @@ describe("P13g Color contracts", () => {
     const copy = new GdColor(0.2, 0.4, 0.6);
     copy.r = 0.9;
     expect(new GdColor(0.2, 0.4, 0.6).r).toBe(Math.fround(0.2));
+  });
+});
+
+describe("P14 host port contracts", () => {
+  it("supports extended memory file operations", () => {
+    const host = createMemoryHost({ files: { "res://data.txt": "alpha\nbeta\n", "res://csv.txt": "\"a,b\",c\nplain\r\nlast" } });
+    expect(host.fs.getSize("res://data.txt")).toBe(11);
+    expect(host.fs.getSize("res://missing.txt")).toBe(-1);
+    const handle = host.fs.open("res://data.txt", "read");
+    expect(host.fs.isOpen(handle)).toBe(true);
+    expect(host.fs.getPath(handle)).toBe("res://data.txt");
+    expect(host.fs.getPathAbsolute(handle)).toBe("/data.txt");
+    expect(host.fs.getLength(handle)).toBe(11);
+    expect(host.fs.getPosition(handle)).toBe(0);
+    expect(host.fs.eofReached(handle)).toBe(false);
+    expect(host.fs.getError(handle)).toBe(0);
+    expect(host.fs.readLine(handle)).toBe("alpha");
+    expect(host.fs.getPosition(handle)).toBe(6);
+    expect(host.fs.readLine(handle)).toBe("beta");
+    expect(host.fs.readLine(handle)).toBe("");
+    expect(host.fs.eofReached(handle)).toBe(true);
+    expect(host.fs.getError(handle)).toBe(18);
+    host.fs.seek(handle, 6);
+    expect(host.fs.getPosition(handle)).toBe(6);
+    expect(host.fs.eofReached(handle)).toBe(false);
+    expect(host.fs.getError(handle)).toBe(18);
+    expect(host.fs.getPosition(handle)).toBe(6);
+    expect(host.fs.readAll(handle)).toBe("alpha\nbeta\n");
+    expect(host.fs.getError(handle)).toBe(0);
+    host.fs.seekEnd(handle, -3);
+    expect(host.fs.getPosition(handle)).toBe(8);
+    host.fs.seek(handle, 100);
+    expect(host.fs.getPosition(handle)).toBe(100);
+    expect(host.fs.readLine(handle)).toBe("");
+    expect(host.fs.eofReached(handle)).toBe(true);
+    host.fs.flush(handle);
+    host.fs.close(handle);
+    const csv = host.fs.open("res://csv.txt", "read");
+    expect(host.fs.readCsvLine(csv, ",")).toEqual(["a,b", "c"]);
+    expect(host.fs.readCsvLine(csv, ",")).toEqual(["plain"]);
+    expect(host.fs.readCsvLine(csv, ",")).toEqual(["last"]);
+    expect(host.fs.readCsvLine(csv, ",")).toEqual([""]);
+    host.fs.close(csv);
+  });
+
+  it("writes lines, CSV and overwrites in read_write mode", () => {
+    const host = createMemoryHost({ files: { "res://out.txt": "hello world" } });
+    const raw = host.fs.open("res://out.txt", "read_write");
+    expect(host.fs.getLength(raw)).toBe(11);
+    host.fs.seek(raw, 6);
+    host.fs.storeString(raw, "there");
+    host.fs.close(raw);
+    const reread = host.fs.open("res://out.txt", "read");
+    expect(host.fs.readAll(reread)).toBe("hello there");
+    host.fs.close(reread);
+    const writer = host.fs.open("res://lines.txt", "write");
+    expect(host.fs.storeLine(writer, "line1")).toBe(true);
+    expect(host.fs.storeLine(writer, "")).toBe(true);
+    expect(host.fs.storeCsvLine(writer, ["a", "b,c", 'd"e'], ",")).toBe(true);
+    expect(host.fs.storeCsvLine(writer, ["x", "y"], ";")).toBe(true);
+    expect(host.fs.storeCsvLine(writer, [], ",")).toBe(true);
+    host.fs.close(writer);
+    const lines = host.fs.open("res://lines.txt", "read");
+    expect(host.fs.readLine(lines)).toBe("line1");
+    expect(host.fs.readLine(lines)).toBe("");
+    expect(host.fs.readCsvLine(lines, ",")).toEqual(["a", "b,c", 'd"e']);
+    expect(host.fs.readCsvLine(lines, ";")).toEqual(["x", "y"]);
+    expect(host.fs.readCsvLine(lines, ",")).toEqual([""]);
+    host.fs.close(lines);
+  });
+
+  it("supports directory handles and error codes", () => {
+    const host = createMemoryHost({
+      files: {
+        "res://dir/Alpha.txt": "a",
+        "res://dir/beta.txt": "b",
+        "res://dir/sub/nested.txt": "n",
+      },
+    });
+    expect(host.fs.openDir("res://missing")).toBeNull();
+    expect(host.fs.getDirOpenError()).toBe(31);
+    const dir = host.fs.openDir("res://dir");
+    expect(host.fs.getDirOpenError()).toBe(0);
+    expect(host.fs.getCurrentDir(dir, true)).toBe("res://dir");
+    expect(host.fs.currentIsDir(dir)).toBe(false);
+    expect(host.fs.listFiles(dir)).toEqual(["Alpha.txt", "beta.txt"]);
+    expect(host.fs.listDirs(dir)).toEqual(["sub"]);
+    expect(host.fs.dirExists(dir, "sub")).toBe(true);
+    expect(host.fs.dirFileExists(dir, "beta.txt")).toBe(true);
+    expect(host.fs.makeDir(dir, "newdir")).toBe(0);
+    expect(host.fs.makeDir(dir, "newdir")).toBe(32);
+    expect(host.fs.makeDir(dir, "nope/child")).toBe(20);
+    expect(host.fs.makeDirRecursive(dir, "a/b/c")).toBe(0);
+    expect(host.fs.listDirs(dir)).toEqual(["a", "newdir", "sub"]);
+    expect(host.fs.renameEntry(dir, "beta.txt", "renamed.txt")).toBe(0);
+    expect(host.fs.dirFileExists(dir, "beta.txt")).toBe(false);
+    expect(host.fs.dirFileExists(dir, "renamed.txt")).toBe(true);
+    expect(host.fs.renameEntry(dir, "missing.txt", "x.txt")).toBe(1);
+    expect(host.fs.removeEntry(dir, "renamed.txt")).toBe(0);
+    expect(host.fs.removeEntry(dir, "a")).toBe(1);
+    expect(host.fs.removeEntry(dir, "newdir")).toBe(0);
+    expect(host.fs.removeEntry(dir, "zzz")).toBe(1);
+  });
+
+  it("injects OS info and enforces capabilities", () => {
+    const host = createMemoryHost({
+      osVersion: "10.0.1",
+      osVersionAlias: "11 (build 1)",
+      osDebugBuild: true,
+      processorCount: 4,
+      locale: "zh_CN",
+      localeLanguage: "zh",
+      tempDir: "C:/Temp",
+      userDataDir: "C:/UserData",
+      cacheDir: "C:/Cache",
+      configDir: "C:/Config",
+      systemDirs: { "0": "C:/Desktop" },
+      features: ["windows", "pc"],
+      timeZoneBias: 480,
+      timeZoneName: "Asia/Shanghai",
+      unixTime: 1700000000,
+      ticksMsec: 1234,
+      ticksUsec: 1234567,
+    });
+    expect(host.os.getVersion()).toBe("10.0.1");
+    expect(host.os.getVersionAlias()).toBe("11 (build 1)");
+    expect(host.os.isDebugBuild()).toBe(true);
+    expect(host.os.getProcessorCount()).toBe(4);
+    expect(host.os.getLocale()).toBe("zh_CN");
+    expect(host.os.getLocaleLanguage()).toBe("zh");
+    expect(host.os.getTempDir()).toBe("C:/Temp");
+    expect(host.os.getUserDataDir()).toBe("C:/UserData");
+    expect(host.os.getCacheDir()).toBe("C:/Cache");
+    expect(host.os.getConfigDir()).toBe("C:/Config");
+    expect(host.os.getSystemDir(0, true)).toBe("C:/Desktop");
+    expect(host.os.getSystemDir(2, true)).toBe("");
+    expect(host.os.hasFeature("windows")).toBe(true);
+    expect(host.os.hasFeature("nope")).toBe(false);
+    expect(host.os.timeZoneBias()).toBe(480);
+    expect(host.os.ticksUsec()).toBe(1234567);
+    const locked = createMemoryHost({ capabilities: { filesystem: false, environment: false, clock: false } });
+    expect(() => locked.fs.openDir("res://")).toThrow(HostCapabilityError);
+    expect(() => locked.fs.getSize("x")).toThrow(HostCapabilityError);
+    expect(() => locked.os.getVersion()).toThrow(HostCapabilityError);
+    expect(() => locked.os.hasFeature("x")).toThrow(HostCapabilityError);
+    expect(() => locked.os.ticksUsec()).toThrow(HostCapabilityError);
+    expect(() => locked.os.timeZoneBias()).toThrow(HostCapabilityError);
+  });
+
+  it("converts Time values like Godot", () => {
+    const dict = new GdDict(
+      [
+        ["year", 2024],
+        ["month", 2],
+        ["day", 29],
+        ["hour", 12],
+        ["minute", 30],
+        ["second", 45],
+      ],
+      "int",
+    );
+    const unix = gdTimeUnixFromDatetimeDict(dict);
+    expect(unix).toBe(1709209845);
+    expect(gdTimeDatetimeDictFromUnix(unix).toPrintString()).toBe(
+      '{ "year": 2024, "month": 2, "day": 29, "weekday": 4, "hour": 12, "minute": 30, "second": 45 }',
+    );
+    expect(gdTimeTimeDictFromUnix(unix).toPrintString()).toBe('{ "hour": 12, "minute": 30, "second": 45 }');
+    expect(gdTimeDateStringFromUnix(unix)).toBe("2024-02-29");
+    expect(gdTimeTimeStringFromUnix(unix)).toBe("12:30:45");
+    expect(gdTimeDatetimeStringFromUnix(unix, false)).toBe("2024-02-29T12:30:45");
+    expect(gdTimeDatetimeStringFromUnix(unix, true)).toBe("2024-02-29 12:30:45");
+    expect(gdTimeUnixFromDatetimeDict(new GdDict([["month", 1], ["day", 2]], "int"))).toBe(86400);
+    expect(gdTimeDatetimeDictFromUnix(-1).toPrintString()).toBe(
+      '{ "year": 1969, "month": 12, "day": 31, "weekday": 3, "hour": 23, "minute": 59, "second": 59 }',
+    );
+    expect(gdTimeDateStringFromUnix(-86400)).toBe("1969-12-31");
+    expect(gdTimeTimeStringFromUnix(-1)).toBe("23:59:59");
+  });
+
+  it("serves system Time values from HostConfig", () => {
+    const host = createMemoryHost({ unixTime: 1700000000, timeZoneBias: 480, timeZoneName: "Asia/Shanghai" });
+    expect(gdTimeDatetimeDictFromSystem(host, true).toPrintString()).toBe(
+      '{ "year": 2023, "month": 11, "day": 14, "weekday": 2, "hour": 22, "minute": 13, "second": 20, "dst": false }',
+    );
+    expect(gdTimeDatetimeDictFromSystem(host, false).toPrintString()).toBe(
+      '{ "year": 2023, "month": 11, "day": 15, "weekday": 3, "hour": 6, "minute": 13, "second": 20, "dst": false }',
+    );
+    expect(gdTimeDateStringFromSystem(host, true)).toBe("2023-11-14");
+    expect(gdTimeZoneFromSystem(host).toPrintString()).toBe('{ "bias": 480, "name": "Asia/Shanghai" }');
+  });
+
+  it("keeps the Node adapter filesystem in sync with the memory host", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "gds2js-p14-"));
+    try {
+      const host = createNodeHost({ root });
+      const writer = host.fs.open("res://note.txt", "write");
+      host.fs.storeLine(writer, "one");
+      host.fs.close(writer);
+      expect(host.fs.getSize("res://note.txt")).toBe(4);
+      const reader = host.fs.open("res://note.txt", "read");
+      expect(host.fs.readLine(reader)).toBe("one");
+      host.fs.close(reader);
+      expect(host.fs.makeDirRecursive(host.fs.openDir("res://"), "sub/deep")).toBe(0);
+      expect(host.fs.dirExists(host.fs.openDir("res://"), "sub/deep")).toBe(true);
+      expect(host.os.getVersion().length).toBeGreaterThan(0);
+      expect(host.os.getProcessorCount()).toBeGreaterThanOrEqual(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
