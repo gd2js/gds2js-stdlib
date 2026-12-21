@@ -5,6 +5,13 @@ import {
   GdPackedFloat32Array,
   GdPackedInt32Array,
   GdPackedStringArray,
+  GdVector2,
+  GdVector2i,
+  GdColor,
+  GdRect2,
+  GdRect2i,
+  GdVector3,
+  GdVector3i,
   gdJsonParse,
   gdJsonStringify,
   gdRange,
@@ -19,6 +26,7 @@ import {
   createMemoryHost,
   gdFloatRound,
   gdFormatFloat,
+  gdFormatFloat32,
   gdBezierInterpolate,
   gdCubicInterpolate,
   gdCubicInterpolateInTime,
@@ -483,5 +491,318 @@ describe("P13 float formatting contracts", () => {
     expect(gdFormatFloat(2)).toBe("2.0");
     expect(gdFormatFloat(-0)).toBe("0.0");
     expect(gdFormatFloat(1e20)).toBe("100000000000000000000.0");
+  });
+});
+
+describe("P13b/P13c packed byte contracts", () => {
+  it("supports the shared packed byte methods", () => {
+    const values = new GdPackedByteArray([3, 1, 2]);
+    values.sort();
+    expect(values.toPrintString()).toBe("[1, 2, 3]");
+    expect(values.append(4)).toBe(false);
+    expect(values.bsearch(2)).toBe(1);
+    expect(values.find(1)).toBe(0);
+    expect(values.rfind(1)).toBe(0);
+    expect(values.count(1)).toBe(1);
+    expect(values.has(9)).toBe(false);
+    expect(values.insert(0, 9)).toBe(0);
+    expect(values.toPrintString()).toBe("[9, 1, 2, 3, 4]");
+    expect(values.erase(9)).toBe(true);
+    expect(values.slice(1, 3).toPrintString()).toBe("[2, 3]");
+    expect(values.slice(-1).toPrintString()).toBe("[4]");
+    values.reverse();
+    expect(values.toPrintString()).toBe("[4, 3, 2, 1]");
+    expect(values.resize(6)).toBe(0);
+    expect(values.toPrintString()).toBe("[4, 3, 2, 1, 0, 0]");
+    values.fill(255);
+    expect(values.toPrintString()).toBe("[255, 255, 255, 255, 255, 255]");
+    expect(values.concat(new GdPackedByteArray([1])).toPrintString()).toBe("[255, 255, 255, 255, 255, 255, 1]");
+    const duplicate = values.duplicate();
+    values.clear();
+    expect(values.isEmpty()).toBe(true);
+    expect(duplicate.size()).toBe(6);
+  });
+
+  it("encodes and decodes little-endian values", () => {
+    const bytes = new GdPackedByteArray([0, 0, 0, 0, 0, 0]);
+    bytes.encodeU16(0, 4660);
+    bytes.encodeU32(2, 305419896);
+    expect(bytes.toPrintString()).toBe("[52, 18, 120, 86, 52, 18]");
+    expect(bytes.hexEncode()).toBe("341278563412");
+    expect(bytes.decodeU16(0)).toBe(4660);
+    expect(bytes.decodeU32(2)).toBe(305419896);
+    const signed = new GdPackedByteArray([0, 0, 0, 0, 0, 0, 0, 0]);
+    signed.encodeS32(0, -3);
+    signed.encodeS32(4, -2147483648);
+    expect(signed.decodeS32(0)).toBe(-3);
+    expect(signed.decodeU32(0)).toBe(4294967293);
+    expect(signed.decodeS32(4)).toBe(-2147483648);
+    const wrapped = new GdPackedByteArray([0, 0, 0, 0]);
+    wrapped.encodeU32(0, 4294967296);
+    expect(wrapped.toPrintString()).toBe("[0, 0, 0, 0]");
+    wrapped.encodeS8(0, -1);
+    expect(wrapped.decodeS8(0)).toBe(-1);
+    expect(wrapped.decodeU8(0)).toBe(255);
+  });
+
+  it("converts to and from strings and typed arrays", () => {
+    expect(new GdPackedByteArray([104, 105, 195, 169]).getStringFromUtf8()).toBe("hié");
+    expect(new GdPackedByteArray([240, 159, 152, 128]).getStringFromUtf8()).toBe("\u{1f600}");
+    expect(new GdPackedByteArray([171, 205, 239]).hexEncode()).toBe("abcdef");
+    expect(new GdPackedByteArray([1, 0, 0, 0, 2, 0, 0, 0]).toInt32Array().toPrintString()).toBe("[1, 2]");
+    expect(new GdPackedByteArray([255, 255, 255, 255]).toInt32Array().toPrintString()).toBe("[-1]");
+    expect(new GdPackedByteArray([0, 0, 128, 63]).toFloat32Array().toPrintString()).toBe("[1.0]");
+    expect(new GdPackedFloat32Array([1.0, -2.5, 0.1]).toByteArray().toFloat32Array().toPrintString()).toBe(
+      "[1.0, -2.5, 0.10000000149012]",
+    );
+  });
+
+  it("rejects out-of-range offsets and partial to-array conversions", () => {
+    const bytes = new GdPackedByteArray([1, 2]);
+    expect(() => bytes.encodeU8(5, 9)).toThrow(RangeError);
+    expect(() => bytes.decodeU16(1)).toThrow(RangeError);
+    expect(() => bytes.decodeU32(0)).toThrow(RangeError);
+    expect(() => bytes.toInt32Array()).toThrow(RangeError);
+    expect(() => bytes.toFloat32Array()).toThrow(RangeError);
+  });
+});
+
+describe("P13d float32 formatting and vector contracts", () => {
+  it("formats float32 components like Godot", () => {
+    expect(gdFormatFloat32(0.1)).toBe("0.1");
+    expect(gdFormatFloat32(1234.5678)).toBe("1234.568");
+    expect(gdFormatFloat32(999999.9)).toBe("1000000");
+    expect(gdFormatFloat32(0.000123456)).toBe("0.000123");
+    expect(gdFormatFloat32(2)).toBe("2.0");
+    expect(gdFormatFloat32(Number.POSITIVE_INFINITY)).toBe("inf");
+    expect(gdFormatFloat32(Number.NaN)).toBe("nan");
+  });
+
+  it("computes Vector2 in float32", () => {
+    const v = new GdVector2(0.1, 0.2);
+    expect(v.toPrintString()).toBe("(0.1, 0.2)");
+    expect(v.x).toBe(Math.fround(0.1));
+    expect(v.lengthSquared()).toBe(Math.fround(0.05000000447034836));
+    expect(v.length()).toBe(Math.fround(Math.sqrt(v.lengthSquared())));
+    expect(new GdVector2(3, 4).length()).toBe(5);
+    expect(new GdVector2(1, 2).distanceTo(new GdVector2(4, 6))).toBe(5);
+    expect(new GdVector2(1.5, -2.0).abs().toPrintString()).toBe("(1.5, 2.0)");
+    expect(new GdVector2(-1.5, 0).sign().toPrintString()).toBe("(-1.0, 0.0)");
+    expect(new GdVector2(5, -3).clamp(new GdVector2(2, 4), new GdVector2(-1, 0)).toPrintString()).toBe("(-1.0, 4.0)");
+    expect(new GdVector2(1, 5).min(new GdVector2(3, 2)).toPrintString()).toBe("(1.0, 2.0)");
+    expect(new GdVector2(1, 5).max(new GdVector2(3, 2)).toPrintString()).toBe("(3.0, 5.0)");
+    expect(new GdVector2(2.3, 2.7).snapped(new GdVector2(0.5, 1.0)).toPrintString()).toBe("(2.5, 3.0)");
+    expect(new GdVector2(1.25, -1.25).snapped(new GdVector2(0.5, 0.5)).toPrintString()).toBe("(1.5, -1.0)");
+    expect(new GdVector2(1, 2).maxAxisIndex()).toBe(1);
+    expect(new GdVector2(1, 1).minAxisIndex()).toBe(1);
+  });
+
+  it("supports Vector2 operators and value copies", () => {
+    const a = new GdVector2(1.5, 2.5);
+    expect(a.add(new GdVector2(1, 1)).toPrintString()).toBe("(2.5, 3.5)");
+    expect(a.sub(new GdVector2(0.5, 0.5)).toPrintString()).toBe("(1.0, 2.0)");
+    expect(a.scale(2).toPrintString()).toBe("(3.0, 5.0)");
+    expect(a.divScalar(2).toPrintString()).toBe("(0.75, 1.25)");
+    expect(new GdVector2(3, -4).negate().toPrintString()).toBe("(-3.0, 4.0)");
+    expect(a.equals(new GdVector2(1.5, 2.5))).toBe(true);
+    expect(a.lessThan(new GdVector2(1.5, 3))).toBe(true);
+    expect(a.lessOrEqual(a)).toBe(true);
+    expect(a.greaterThan(new GdVector2(1, 99))).toBe(true);
+    expect(a.greaterOrEqual(a)).toBe(true);
+    const copy = a.copy();
+    copy.x = 9;
+    expect(a.x).toBe(1.5);
+    expect(new GdVector2(new GdVector2i(3, 4)).toPrintString()).toBe("(3.0, 4.0)");
+  });
+
+  it("supports Vector2i integer operations and conversions", () => {
+    expect(new GdVector2i(1.9, -1.9).toPrintString()).toBe("(1, -1)");
+    expect(new GdVector2i(new GdVector2(1.9, -1.9)).toPrintString()).toBe("(1, -1)");
+    expect(new GdVector2i(3, -4).toPrintString()).toBe("(3, -4)");
+    expect(new GdVector2i(2147483647, 2).scaleInt(2).toPrintString()).toBe("(-2, 4)");
+    expect(new GdVector2i(7, -7).divVec(new GdVector2i(2, 2)).toPrintString()).toBe("(3, -3)");
+    expect(new GdVector2i(3, -4).scaleFloat(2).toPrintString()).toBe("(6.0, -8.0)");
+    expect(new GdVector2i(7, -4).divVec(new GdVector2i(2, 2)).toPrintString()).toBe("(3, -2)");
+    expect(new GdVector2i(3, 4).length()).toBe(5);
+    expect(new GdVector2i(3, 4).lengthSquared()).toBe(25);
+    expect(new GdVector2i(1, 2).length()).toBe(Math.sqrt(5));
+    expect(new GdVector2i(1, 2).distanceSquaredTo(new GdVector2i(4, 6))).toBe(25);
+    expect(new GdVector2i(1, 2).distanceTo(new GdVector2i(4, 6))).toBe(5);
+    expect(new GdVector2i(3, -4).mini(0).toPrintString()).toBe("(0, -4)");
+    expect(new GdVector2i(3, -4).maxi(9).toPrintString()).toBe("(9, 9)");
+    expect(new GdVector2i(9, -9).clampi(-1, 2).toPrintString()).toBe("(2, -1)");
+    expect(new GdVector2i(5, 7).snappedi(2).toPrintString()).toBe("(6, 8)");
+    expect(new GdVector2i(-5, -7).snapped(new GdVector2i(2, 4)).toPrintString()).toBe("(-4, -8)");
+    expect(new GdVector2i(0, 0).sign().toPrintString()).toBe("(0, 0)");
+  });
+
+  it("rejects out-of-range and unsafe integer operations", () => {
+    expect(() => new GdVector2i(1, 2).divInt(0)).toThrow(RangeError);
+    expect(() => new GdVector2i(1, 2).divVec(new GdVector2i(0, 1))).toThrow(RangeError);
+    expect(() => new GdVector2i(2147483647, 0).lengthSquared()).toThrow(RangeError);
+    expect(() => new GdVector2i(0, 0).distanceSquaredTo(new GdVector2i(2147483647, 0))).toThrow(RangeError);
+  });
+});
+
+describe("P13e Vector3 contracts", () => {
+  it("computes Vector3 in float32 and converts", () => {
+    const v = new GdVector3(0.1, 0.2, 0.3);
+    expect(v.toPrintString()).toBe("(0.1, 0.2, 0.3)");
+    expect(new GdVector3(new GdVector3i(1, 2, 3)).toPrintString()).toBe("(1.0, 2.0, 3.0)");
+    expect(new GdVector3(1, 2, 2).length()).toBe(3);
+    expect(new GdVector3(1, 1, 1).length()).toBe(Math.fround(Math.sqrt(new GdVector3(1, 1, 1).lengthSquared())));
+    expect(new GdVector3(1, 1, 1).distanceTo(new GdVector3(2, 2, 2))).toBe(
+      Math.fround(Math.sqrt(new GdVector3(1, 1, 1).distanceSquaredTo(new GdVector3(2, 2, 2)))),
+    );
+    expect(new GdVector3(3, 1, 2).maxAxisIndex()).toBe(0);
+    expect(new GdVector3(3, 1, 2).minAxisIndex()).toBe(1);
+    expect(new GdVector3(1, 1, 1).maxAxisIndex()).toBe(0);
+    expect(new GdVector3(1, 1, 1).minAxisIndex()).toBe(2);
+    expect(new GdVector3(1, 2, 2).maxAxisIndex()).toBe(1);
+    expect(new GdVector3(2, 2, 1).minAxisIndex()).toBe(2);
+    expect(new GdVector3(2.3, 2.7, -2.3).snapped(new GdVector3(0.5, 1, 0.5)).toPrintString()).toBe("(2.5, 3.0, -2.5)");
+    expect(new GdVector3(1, 2, 1).lessThan(new GdVector3(1, 2, 2))).toBe(true);
+    expect(new GdVector3(2, 0, 0).greaterThan(new GdVector3(1, 9, 9))).toBe(true);
+    const copy = v.copy();
+    copy.z = 9;
+    expect(v.z).toBe(Math.fround(0.3));
+  });
+
+  it("supports Vector3i integer operations", () => {
+    const i = new GdVector3i(3, -4, 5);
+    expect(i.toPrintString()).toBe("(3, -4, 5)");
+    expect(new GdVector3i(new GdVector3(1.9, -2.9, 3.1)).toPrintString()).toBe("(1, -2, 3)");
+    expect(i.scaleInt(2).toPrintString()).toBe("(6, -8, 10)");
+    expect(i.scaleFloat(2).toPrintString()).toBe("(6.0, -8.0, 10.0)");
+    expect(i.divVec(new GdVector3i(2, 2, 2)).toPrintString()).toBe("(1, -2, 2)");
+    expect(new GdVector3i(1, 2, 2).length()).toBe(3);
+    expect(new GdVector3i(1, 2, 2).lengthSquared()).toBe(9);
+    expect(new GdVector3i(1, 1, 1).distanceTo(new GdVector3i(2, 2, 2))).toBe(Math.sqrt(3));
+    expect(new GdVector3i(1, 1, 1).distanceSquaredTo(new GdVector3i(2, 2, 2))).toBe(3);
+    expect(new GdVector3i(1, 2, 2).maxAxisIndex()).toBe(1);
+    expect(new GdVector3i(2, 2, 1).minAxisIndex()).toBe(2);
+    expect(new GdVector3i(5, 7, 9).snappedi(2).toPrintString()).toBe("(6, 8, 10)");
+    expect(new GdVector3i(5, -3, 0).clampi(0, 2).toPrintString()).toBe("(2, 0, 0)");
+    expect(() => new GdVector3i(1, 2, 3).divInt(0)).toThrow(RangeError);
+    expect(() => new GdVector3i(2147483647, 0, 0).lengthSquared()).toThrow(RangeError);
+  });
+});
+
+describe("P13f rect contracts", () => {
+  it("supports Rect2 fields, printing and geometry methods", () => {
+    const r = new GdRect2(1, 2, 3, 4);
+    expect(r.toPrintString()).toBe("[P: (1.0, 2.0), S: (3.0, 4.0)]");
+    expect(r.getEnd().toPrintString()).toBe("(4.0, 6.0)");
+    expect(r.getCenter().toPrintString()).toBe("(2.5, 4.0)");
+    expect(r.getArea()).toBe(12);
+    expect(r.hasArea()).toBe(true);
+    expect(new GdRect2(1, 2, -3, -4).abs().toPrintString()).toBe("[P: (-2.0, -2.0), S: (3.0, 4.0)]");
+    expect(r.hasPoint(new GdVector2(1, 2))).toBe(true);
+    expect(r.hasPoint(new GdVector2(4, 6))).toBe(false);
+    expect(r.grow(2).toPrintString()).toBe("[P: (-1.0, 0.0), S: (7.0, 8.0)]");
+    expect(r.growIndividual(1, 2, 3, 4).toPrintString()).toBe("[P: (0.0, 0.0), S: (7.0, 10.0)]");
+    expect(r.growSide(0, 1).toPrintString()).toBe("[P: (0.0, 2.0), S: (4.0, 4.0)]");
+    expect(r.growSide(4, 1).toPrintString()).toBe("[P: (1.0, 2.0), S: (3.0, 4.0)]");
+    expect(r.expand(new GdVector2(10, 20)).toPrintString()).toBe("[P: (1.0, 2.0), S: (9.0, 18.0)]");
+    expect(new GdRect2(0, 0, 10, 10).encloses(new GdRect2(1, 1, 2, 2))).toBe(true);
+    expect(new GdRect2(0, 0, 10, 10).encloses(new GdRect2(1, 1, 10, 2))).toBe(false);
+    expect(new GdRect2(0, 0, 4, 4).intersects(new GdRect2(4, 4, 4, 4))).toBe(false);
+    expect(new GdRect2(0, 0, 4, 4).intersects(new GdRect2(4, 4, 4, 4), true)).toBe(true);
+    expect(new GdRect2(0, 0, 4, 4).intersection(new GdRect2(2, 2, 4, 4)).toPrintString()).toBe("[P: (2.0, 2.0), S: (2.0, 2.0)]");
+    expect(new GdRect2(0, 0, 4, 4).intersection(new GdRect2(4, 4, 4, 4)).toPrintString()).toBe("[P: (0.0, 0.0), S: (0.0, 0.0)]");
+    expect(new GdRect2(0, 0, 4, 4).merge(new GdRect2(6, 7, 1, 1)).toPrintString()).toBe("[P: (0.0, 0.0), S: (7.0, 8.0)]");
+    expect(new GdRect2(new GdRect2i(1, 2, 3, 4)).toPrintString()).toBe("[P: (1.0, 2.0), S: (3.0, 4.0)]");
+    r.setEnd(new GdVector2(10, 10));
+    expect(r.getPosition().toPrintString()).toBe("(1.0, 2.0)");
+    expect(r.getSize().toPrintString()).toBe("(9.0, 8.0)");
+    r.setPosition(new GdVector2(5, 6));
+    expect(r.getEnd().toPrintString()).toBe("(14.0, 14.0)");
+    r.setEndX(12);
+    expect(r.getSize().toPrintString()).toBe("(7.0, 8.0)");
+    const copy = r.copy();
+    copy.setPositionX(9);
+    expect(r.getPosition().toPrintString()).toBe("(5.0, 6.0)");
+  });
+
+  it("supports Rect2i integer geometry and conversion", () => {
+    const r = new GdRect2i(1, 2, 3, 4);
+    expect(r.toPrintString()).toBe("[P: (1, 2), S: (3, 4)]");
+    expect(new GdRect2i(new GdRect2(1.9, -2.9, 3.1, 4.8)).toPrintString()).toBe("[P: (1, -2), S: (3, 4)]");
+    expect(r.getCenter().toPrintString()).toBe("(2, 4)");
+    expect(new GdRect2i(2, 4, 5, 9).getCenter().toPrintString()).toBe("(4, 8)");
+    expect(new GdRect2i(100000, 0, 100000, 100000).getArea()).toBe(1410065408);
+    expect(new GdRect2i(0, 0, -3, 4).getArea()).toBe(-12);
+    expect(r.grow(2).toPrintString()).toBe("[P: (-1, 0), S: (7, 8)]");
+    expect(r.growIndividual(1, 2, 3, 4).toPrintString()).toBe("[P: (0, 0), S: (7, 10)]");
+    expect(r.growSide(0, 1).toPrintString()).toBe("[P: (0, 2), S: (4, 4)]");
+    expect(new GdRect2i(0, 0, 4, 4).intersects(new GdRect2i(4, 4, 4, 4))).toBe(false);
+    expect(new GdRect2i(0, 0, 4, 4).intersection(new GdRect2i(2, 2, 4, 4)).toPrintString()).toBe("[P: (2, 2), S: (2, 2)]");
+    expect(new GdRect2i(0, 0, 4, 4).merge(new GdRect2i(6, 7, 1, 1)).toPrintString()).toBe("[P: (0, 0), S: (7, 8)]");
+    r.setEnd(new GdVector2i(10, 10));
+    expect(r.getSize().toPrintString()).toBe("(9, 8)");
+    r.setEndY(11);
+    expect(r.getSize().toPrintString()).toBe("(9, 9)");
+  });
+});
+
+describe("P13g Color contracts", () => {
+  it("constructs and prints Color values", () => {
+    expect(new GdColor().toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+    expect(new GdColor(1, 2, 3).toPrintString()).toBe("(1.0, 2.0, 3.0, 1.0)");
+    expect(new GdColor(0.1, 0.2, 0.3, 0.4).toPrintString()).toBe("(0.1, 0.2, 0.3, 0.4)");
+    expect(new GdColor("#12345678").toPrintString()).toBe("(0.0706, 0.2039, 0.3373, 0.4706)");
+    expect(new GdColor("red", 0.5).toPrintString()).toBe("(1.0, 0.0, 0.0, 0.5)");
+    expect(new GdColor(new GdColor(0.2, 0.4, 0.6, 0.8), 0.5).toPrintString()).toBe("(0.2, 0.4, 0.6, 0.5)");
+    expect(new GdColor("nope").toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+    expect(new GdColor(0.2, 0.4, 0.6, 0.8).r).toBe(Math.fround(0.2));
+  });
+
+  it("supports static Color factories", () => {
+    expect(GdColor.fromRgba8(255, 128, 0).toPrintString()).toBe("(1.0, 0.502, 0.0, 1.0)");
+    expect(GdColor.fromRgba8(256, -1, 128).toPrintString()).toBe("(1.0039, -0.0039, 0.502, 1.0)");
+    expect(GdColor.fromString("alice blue", new GdColor()).toPrintString()).toBe("(0.9412, 0.9725, 1.0, 1.0)");
+    expect(GdColor.fromString("nope", new GdColor(0.1, 0.2, 0.3)).toPrintString()).toBe("(0.1, 0.2, 0.3, 1.0)");
+    expect(GdColor.hex(0xff0000).toPrintString()).toBe("(0.0, 1.0, 0.0, 0.0)");
+    expect(GdColor.hex64(0xff000080).toPrintString()).toBe("(0.0, 0.0, 0.9961, 0.002)");
+    expect(GdColor.html("").toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+    expect(GdColor.html("#abc").toPrintString()).toBe("(0.6667, 0.7333, 0.8, 1.0)");
+    expect(GdColor.html("#12").toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+  });
+
+  it("supports Color operators and conversions", () => {
+    const c = new GdColor(0.5, 0.25, 1.0, 0.75);
+    expect(c.add(new GdColor(0.25, 0.5, 0, 0.25)).toPrintString()).toBe("(0.75, 0.75, 1.0, 1.0)");
+    expect(c.sub(new GdColor(0.25, 0.5, 0, 0.25)).toPrintString()).toBe("(0.25, -0.25, 1.0, 0.5)");
+    expect(c.mul(new GdColor(0.5, 0.5, 0.5, 0.5)).toPrintString()).toBe("(0.25, 0.125, 0.5, 0.375)");
+    expect(c.scale(2).toPrintString()).toBe("(1.0, 0.5, 2.0, 1.5)");
+    expect(c.divScalar(2).toPrintString()).toBe("(0.25, 0.125, 0.5, 0.375)");
+    expect(c.negate().toPrintString()).toBe("(0.5, 0.75, 0.0, 0.25)");
+    expect(c.equals(new GdColor(0.5, 0.25, 1.0, 0.75))).toBe(true);
+    expect(new GdColor(1, 0, 0, 0.5).blend(new GdColor(0, 0, 1, 0.5)).toPrintString()).toBe("(0.3333, 0.0, 0.6667, 0.75)");
+    expect(new GdColor(0.5, 0.5, 0.5, 0).blend(new GdColor(1, 0, 0, 0)).toPrintString()).toBe("(0.0, 0.0, 0.0, 0.0)");
+  });
+
+  it("supports Color adjustments", () => {
+    expect(new GdColor(0.2, 0.5, 0.8, 0.5).lightened(0.25).toPrintString()).toBe("(0.4, 0.625, 0.85, 0.5)");
+    expect(new GdColor(0.2, 0.5, 0.8, 0.5).darkened(0.25).toPrintString()).toBe("(0.15, 0.375, 0.6, 0.5)");
+    expect(new GdColor(0.2, 0.5, 0.8, 0.5).inverted().toPrintString()).toBe("(0.8, 0.5, 0.2, 0.5)");
+    expect(new GdColor(1, 0, 0, 1).lerp(new GdColor(0, 0, 1, 0), 0.25).toPrintString()).toBe("(0.75, 0.0, 0.25, 0.75)");
+    expect(new GdColor(0.5, 0.2, 0.8, 0.4).srgbToLinear().toPrintString()).toBe("(0.214, 0.0331, 0.6038, 0.4)");
+    expect(new GdColor(0.5, 0.2, 0.8, 0.4).linearToSrgb().toPrintString()).toBe("(0.7354, 0.4845, 0.9063, 0.4)");
+    expect(new GdColor(1, 0, 0).getLuminance()).toBe(Math.fround(Math.fround(0.2126)));
+    expect(new GdColor(1.5, -0.5, 0.5, 2.0).clamp().toPrintString()).toBe("(1.0, 0.0, 0.5, 1.0)");
+    expect(new GdColor(1.5, -0.5, 0.5, 2.0).clamp(new GdColor(0, 0, 0, 0.5)).toPrintString()).toBe(
+      "(1.0, 0.0, 0.5, 1.0)",
+    );
+  });
+
+  it("serializes Color to HTML", () => {
+    expect(new GdColor(1, 0.5, 0, 0.5).toHtml()).toBe("ff800080");
+    expect(new GdColor(1, 0.5, 0, 0.5).toHtml(false)).toBe("ff8000");
+    expect(new GdColor(0.5, 0.3, 0.1, 0.9).toHtml()).toBe("804d1ae6");
+    expect(new GdColor(1.5, -0.5, 0.999, 0.0).toHtml()).toBe("ff00ff00");
+    const copy = new GdColor(0.2, 0.4, 0.6);
+    copy.r = 0.9;
+    expect(new GdColor(0.2, 0.4, 0.6).r).toBe(Math.fround(0.2));
   });
 });

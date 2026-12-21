@@ -310,6 +310,53 @@ export function gdFormatFloat(value: number): string {
   return rounded;
 }
 
+// Godot 4.6.3 `String::num_real(float, trailing = true)`: components of math
+// value types are 32-bit floats, so the decimal budget starts at 6 and the
+// magnitude is reduced with a float32 log10 (matching `std::log10(float)`).
+export function gdFormatFloat32(value: number): string {
+  const rounded = Math.fround(value);
+  if (Number.isNaN(rounded)) {
+    return "nan";
+  }
+  if (rounded === Number.POSITIVE_INFINITY) {
+    return "inf";
+  }
+  if (rounded === Number.NEGATIVE_INFINITY) {
+    return "-inf";
+  }
+  if (Number.isInteger(rounded) && Math.abs(rounded) <= GD_FLOAT_MAX_INT64) {
+    return `${String(rounded)}.0`;
+  }
+  let decimals = 6;
+  const magnitude = Math.abs(rounded);
+  if (magnitude > 10) {
+    decimals -= Math.floor(Math.fround(Math.log10(magnitude)));
+  }
+  const effective = decimals < 0 ? 6 : decimals;
+  let text = rounded.toFixed(effective);
+  if (text.includes(".")) {
+    text = text.replace(/0+$/, "");
+    if (text.endsWith(".")) {
+      text += "0";
+    }
+  }
+  return text;
+}
+
+export function gdFloat32(value: number): number {
+  return Math.fround(value);
+}
+
+export function gdInt32(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  const truncated = Math.trunc(value);
+  const modulo = truncated % 4294967296;
+  const unsigned = modulo < 0 ? modulo + 4294967296 : modulo;
+  return unsigned >= 2147483648 ? unsigned - 4294967296 : unsigned;
+}
+
 const PCG_MASK64 = (1n << 64n) - 1n;
 const PCG_MULTIPLIER = 6364136223846793005n;
 const PCG_DEFAULT_INC = 1442695040888963407n;
