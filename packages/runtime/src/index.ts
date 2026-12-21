@@ -983,6 +983,36 @@ export function gdFormatFloat32(value: number): string {
   return text;
 }
 
+export function gdFormatFloat32Trim(value: number): string {
+  const rounded = Math.fround(value);
+  if (Number.isNaN(rounded)) {
+    return "nan";
+  }
+  if (rounded === Number.POSITIVE_INFINITY) {
+    return "inf";
+  }
+  if (rounded === Number.NEGATIVE_INFINITY) {
+    return "-inf";
+  }
+  if (Number.isInteger(rounded) && Math.abs(rounded) <= GD_FLOAT_MAX_INT64) {
+    return String(rounded);
+  }
+  let decimals = 6;
+  const magnitude = Math.abs(rounded);
+  if (magnitude > 10) {
+    decimals -= Math.floor(Math.fround(Math.log10(magnitude)));
+  }
+  const effective = decimals < 0 ? 6 : decimals;
+  let text = rounded.toFixed(effective);
+  if (text.includes(".")) {
+    text = text.replace(/0+$/, "");
+    if (text.endsWith(".")) {
+      text += "0";
+    }
+  }
+  return text;
+}
+
 export function gdFloat32(value: number): number {
   return Math.fround(value);
 }

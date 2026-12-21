@@ -1,4 +1,4 @@
-import { gdFormatFloat32, gdFormatInt, gdInt32, gdSnappedf, gdSnappedi } from "@gds2js/runtime";
+import { gdFormatFloat32, gdFormatFloat32Trim, gdFormatInt, gdInt32, gdSnappedf, gdSnappedi } from "@gds2js/runtime";
 import { GD_NAMED_COLORS } from "./color-names.ts";
 
 function gdMathSign(value: number): number {
@@ -1124,6 +1124,487 @@ export class GdVector4i {
 
   toPrintString(): string {
     return `(${gdFormatInt(this.x)}, ${gdFormatInt(this.y)}, ${gdFormatInt(this.z)}, ${gdFormatInt(this.w)})`;
+  }
+}
+
+const GD_FLOAT_CMP_EPSILON = Math.fround(0.00001);
+const GD_QUAT_ALMOST_ONE = Math.fround(0.99999975);
+
+function gdEqualApproxFloat(left: number, right: number): boolean {
+  if (left === right) {
+    return true;
+  }
+  let tolerance = Math.fround(GD_FLOAT_CMP_EPSILON * Math.abs(left));
+  if (tolerance < GD_FLOAT_CMP_EPSILON) {
+    tolerance = GD_FLOAT_CMP_EPSILON;
+  }
+  return Math.abs(Math.fround(left - right)) < tolerance;
+}
+
+function gdEqualApproxTolerance(left: number, right: number, tolerance: number): boolean {
+  if (left === right) {
+    return true;
+  }
+  return Math.abs(Math.fround(left - right)) < tolerance;
+}
+
+function gdFloatAcos(value: number): number {
+  if (value < -1) {
+    return Math.fround(Math.PI);
+  }
+  if (value > 1) {
+    return 0;
+  }
+  return Math.fround(Math.acos(value));
+}
+
+function gdVec3Dot(a: GdVector3, b: GdVector3): number {
+  const xx = Math.fround(a.x * b.x);
+  const yy = Math.fround(a.y * b.y);
+  const zz = Math.fround(a.z * b.z);
+  return Math.fround(Math.fround(xx + yy) + zz);
+}
+
+function gdVec3Cross(a: GdVector3, b: GdVector3): GdVector3 {
+  return new GdVector3(
+    Math.fround(Math.fround(a.y * b.z) - Math.fround(a.z * b.y)),
+    Math.fround(Math.fround(a.z * b.x) - Math.fround(a.x * b.z)),
+    Math.fround(Math.fround(a.x * b.y) - Math.fround(a.y * b.x)),
+  );
+}
+
+function gdVec3Normalized(value: GdVector3): GdVector3 {
+  const lengthSq = gdVector3LengthSquared(value.x, value.y, value.z);
+  if (lengthSq === 0) {
+    return new GdVector3(0, 0, 0);
+  }
+  const length = Math.fround(Math.sqrt(lengthSq));
+  return new GdVector3(value.x / length, value.y / length, value.z / length);
+}
+
+function gdVec3AnyPerpendicular(normal: GdVector3): GdVector3 {
+  const p1 = new GdVector3(1, 0, 0);
+  const p2 = new GdVector3(0, 1, 0);
+  let p = Math.abs(gdVec3Dot(normal, p1)) > Math.fround(0.99) ? p2 : p1;
+  p = p.sub(normal.scale(gdVec3Dot(normal, p)));
+  if (gdVector3LengthSquared(p.x, p.y, p.z) === 0) {
+    return new GdVector3(0, 0, 0);
+  }
+  const length = Math.fround(Math.sqrt(gdVector3LengthSquared(p.x, p.y, p.z)));
+  return new GdVector3(p.x / length, p.y / length, p.z / length);
+}
+
+function gdQuatDot(a: GdQuaternion, b: GdQuaternion): number {
+  const xx = Math.fround(a.x * b.x);
+  const yy = Math.fround(a.y * b.y);
+  const zz = Math.fround(a.z * b.z);
+  const ww = Math.fround(a.w * b.w);
+  return Math.fround(Math.fround(Math.fround(xx + yy) + zz) + ww);
+}
+
+export class GdPlane {
+  private _normal: GdVector3;
+  d: number;
+
+  constructor(
+    a: number | GdVector3 | GdPlane = 0,
+    b: number | GdVector3 = 0,
+    c: number | GdVector3 = 0,
+    d = 0,
+  ) {
+    if (a instanceof GdPlane) {
+      this._normal = a._normal.copy();
+      this.d = a.d;
+      return;
+    }
+    if (typeof a === "number") {
+      const by = typeof b === "number" ? b : 0;
+      const cy = typeof c === "number" ? c : 0;
+      this._normal = new GdVector3(a, by, cy);
+      this.d = Math.fround(d);
+      return;
+    }
+    // a is GdVector3
+    if (typeof b === "number") {
+      this._normal = new GdVector3(a.x, a.y, a.z);
+      this.d = Math.fround(b);
+      return;
+    }
+    if (b instanceof GdVector3) {
+      if (c instanceof GdVector3) {
+        const p1 = a;
+        const p2 = b;
+        const p3 = c;
+        const normal = gdVec3Normalized(gdVec3Cross(p1.sub(p3), p1.sub(p2)));
+        this._normal = normal;
+        this.d = gdVec3Dot(normal, p1);
+        return;
+      }
+      this._normal = new GdVector3(a.x, a.y, a.z);
+      this.d = gdVec3Dot(this._normal, b);
+      return;
+    }
+    this._normal = new GdVector3(a.x, a.y, a.z);
+    this.d = 0;
+  }
+
+  get normal(): GdVector3 {
+    return this._normal.copy();
+  }
+
+  set normal(value: GdVector3) {
+    this._normal = new GdVector3(value.x, value.y, value.z);
+  }
+
+  get x(): number {
+    return this._normal.x;
+  }
+
+  set x(value: number) {
+    this._normal.x = Math.fround(value);
+  }
+
+  get y(): number {
+    return this._normal.y;
+  }
+
+  set y(value: number) {
+    this._normal.y = Math.fround(value);
+  }
+
+  get z(): number {
+    return this._normal.z;
+  }
+
+  set z(value: number) {
+    this._normal.z = Math.fround(value);
+  }
+
+  copy(): GdPlane {
+    return new GdPlane(this._normal, this.d);
+  }
+
+  equals(other: GdPlane): boolean {
+    return (
+      this._normal.x === other._normal.x &&
+      this._normal.y === other._normal.y &&
+      this._normal.z === other._normal.z &&
+      this.d === other.d
+    );
+  }
+
+  negate(): GdPlane {
+    const n = this._normal.negate();
+    return new GdPlane(n, -this.d);
+  }
+
+  distanceTo(point: GdVector3): number {
+    return Math.fround(gdVec3Dot(this._normal, point) - this.d);
+  }
+
+  getCenter(): GdVector3 {
+    return new GdVector3(this._normal.x * this.d, this._normal.y * this.d, this._normal.z * this.d);
+  }
+
+  isPointOver(point: GdVector3): boolean {
+    return gdVec3Dot(this._normal, point) > this.d;
+  }
+
+  hasPoint(point: GdVector3, tolerance = 0.00001): boolean {
+    const limit = Math.fround(tolerance);
+    return Math.abs(this.distanceTo(point)) <= limit;
+  }
+
+  isEqualApprox(other: GdPlane): boolean {
+    return (
+      gdEqualApproxFloat(this._normal.x, other._normal.x) &&
+      gdEqualApproxFloat(this._normal.y, other._normal.y) &&
+      gdEqualApproxFloat(this._normal.z, other._normal.z) &&
+      gdEqualApproxFloat(this.d, other.d)
+    );
+  }
+
+  isFinite(): boolean {
+    return (
+      Number.isFinite(this._normal.x) &&
+      Number.isFinite(this._normal.y) &&
+      Number.isFinite(this._normal.z) &&
+      Number.isFinite(this.d)
+    );
+  }
+
+  normalized(): GdPlane {
+    const length = Math.fround(Math.sqrt(gdVector3LengthSquared(this._normal.x, this._normal.y, this._normal.z)));
+    if (length === 0) {
+      return new GdPlane();
+    }
+    return new GdPlane(this._normal.x / length, this._normal.y / length, this._normal.z / length, this.d / length);
+  }
+
+  project(point: GdVector3): GdVector3 {
+    return point.sub(this._normal.scale(this.distanceTo(point)));
+  }
+
+  toPrintString(): string {
+    return `[N: ${this._normal.toPrintString()}, D: ${gdFormatFloat32Trim(this.d)}]`;
+  }
+}
+
+export class GdQuaternion {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+
+  constructor(a: number | GdQuaternion | GdVector3 = 0, b: number | GdVector3 = 0, c?: number, d?: number) {
+    this.x = 0;
+    this.y = 0;
+    this.z = 0;
+    this.w = 1;
+    if (a instanceof GdQuaternion) {
+      this.x = Math.fround(a.x);
+      this.y = Math.fround(a.y);
+      this.z = Math.fround(a.z);
+      this.w = Math.fround(a.w);
+      return;
+    }
+    if (a instanceof GdVector3) {
+      if (b instanceof GdVector3) {
+        const n0 = gdVec3Normalized(a);
+        const n1 = gdVec3Normalized(b);
+        const dot = gdVec3Dot(n0, n1);
+        if (Math.abs(dot) > GD_QUAT_ALMOST_ONE) {
+          if (dot >= 0) {
+            this.x = 0;
+            this.y = 0;
+            this.z = 0;
+            this.w = 1;
+            return;
+          }
+          const axis = gdVec3AnyPerpendicular(n0);
+          this.x = axis.x;
+          this.y = axis.y;
+          this.z = axis.z;
+          this.w = 0;
+        } else {
+          const cross = gdVec3Cross(n0, n1);
+          const s = Math.fround(Math.sqrt(Math.fround(Math.fround(1 + dot) * 2)));
+          const rs = Math.fround(1 / s);
+          this.x = Math.fround(cross.x * rs);
+          this.y = Math.fround(cross.y * rs);
+          this.z = Math.fround(cross.z * rs);
+          this.w = Math.fround(s * 0.5);
+        }
+        this.normalizeInPlace();
+        return;
+      }
+      if (typeof b === "number") {
+        const axis = a;
+        const length = Math.fround(Math.sqrt(gdVector3LengthSquared(axis.x, axis.y, axis.z)));
+        if (length === 0) {
+          this.x = 0;
+          this.y = 0;
+          this.z = 0;
+          this.w = 0;
+          return;
+        }
+        const angle = Math.fround(b);
+        const half = Math.fround(angle * 0.5);
+        const sinAngle = Math.fround(Math.sin(half));
+        const cosAngle = Math.fround(Math.cos(half));
+        const s = Math.fround(sinAngle / length);
+        this.x = Math.fround(axis.x * s);
+        this.y = Math.fround(axis.y * s);
+        this.z = Math.fround(axis.z * s);
+        this.w = cosAngle;
+        return;
+      }
+    }
+    if (typeof a === "number" && typeof b === "number" && c !== undefined && d !== undefined) {
+      this.x = Math.fround(a);
+      this.y = Math.fround(b);
+      this.z = Math.fround(c);
+      this.w = Math.fround(d);
+    }
+  }
+
+  private normalizeInPlace(): void {
+    const length = Math.fround(Math.sqrt(gdQuatDot(this, this)));
+    const inverse = Math.fround(1 / length);
+    this.x = Math.fround(this.x * inverse);
+    this.y = Math.fround(this.y * inverse);
+    this.z = Math.fround(this.z * inverse);
+    this.w = Math.fround(this.w * inverse);
+  }
+
+  copy(): GdQuaternion {
+    return new GdQuaternion(this.x, this.y, this.z, this.w);
+  }
+
+  equals(other: GdQuaternion): boolean {
+    return this.x === other.x && this.y === other.y && this.z === other.z && this.w === other.w;
+  }
+
+  add(other: GdQuaternion): GdQuaternion {
+    return new GdQuaternion(this.x + other.x, this.y + other.y, this.z + other.z, this.w + other.w);
+  }
+
+  sub(other: GdQuaternion): GdQuaternion {
+    return new GdQuaternion(this.x - other.x, this.y - other.y, this.z - other.z, this.w - other.w);
+  }
+
+  mul(other: GdQuaternion): GdQuaternion {
+    const xx = Math.fround(
+      Math.fround(
+        Math.fround(Math.fround(this.w * other.x) + Math.fround(this.x * other.w)) +
+          Math.fround(this.y * other.z),
+      ) - Math.fround(this.z * other.y),
+    );
+    const yy = Math.fround(
+      Math.fround(
+        Math.fround(Math.fround(this.w * other.y) + Math.fround(this.y * other.w)) +
+          Math.fround(this.z * other.x),
+      ) - Math.fround(this.x * other.z),
+    );
+    const zz = Math.fround(
+      Math.fround(
+        Math.fround(Math.fround(this.w * other.z) + Math.fround(this.z * other.w)) +
+          Math.fround(this.x * other.y),
+      ) - Math.fround(this.y * other.x),
+    );
+    const ww = Math.fround(
+      Math.fround(
+        Math.fround(Math.fround(this.w * other.w) - Math.fround(this.x * other.x)) -
+          Math.fround(this.y * other.y),
+      ) - Math.fround(this.z * other.z),
+    );
+    return new GdQuaternion(xx, yy, zz, ww);
+  }
+
+  mulVector(point: GdVector3): GdVector3 {
+    return this.xform(point, false);
+  }
+
+  mulVectorInverse(point: GdVector3): GdVector3 {
+    return this.xform(point, true);
+  }
+
+  private xform(point: GdVector3, inverted: boolean): GdVector3 {
+    const ux = inverted ? -this.x : this.x;
+    const uy = inverted ? -this.y : this.y;
+    const uz = inverted ? -this.z : this.z;
+    const uw = this.w;
+    const u = new GdVector3(ux, uy, uz);
+    const uv = gdVec3Cross(u, point);
+    const first = uv.scale(uw);
+    const second = gdVec3Cross(u, uv);
+    const combined = first.add(second).scale(2);
+    return point.add(combined);
+  }
+
+  scale(scalar: number): GdQuaternion {
+    const factor = Math.fround(scalar);
+    return new GdQuaternion(this.x * factor, this.y * factor, this.z * factor, this.w * factor);
+  }
+
+  divScalar(scalar: number): GdQuaternion {
+    const divisor = Math.fround(scalar);
+    const inverse = Math.fround(1 / divisor);
+    return new GdQuaternion(this.x * inverse, this.y * inverse, this.z * inverse, this.w * inverse);
+  }
+
+  negate(): GdQuaternion {
+    return new GdQuaternion(-this.x, -this.y, -this.z, -this.w);
+  }
+
+  dot(other: GdQuaternion): number {
+    return gdQuatDot(this, other);
+  }
+
+  lengthSquared(): number {
+    return gdQuatDot(this, this);
+  }
+
+  length(): number {
+    return Math.fround(Math.sqrt(this.lengthSquared()));
+  }
+
+  normalized(): GdQuaternion {
+    return this.divScalar(this.length());
+  }
+
+  isNormalized(): boolean {
+    return gdEqualApproxTolerance(this.lengthSquared(), 1, GD_FLOAT_CMP_EPSILON);
+  }
+
+  isEqualApprox(other: GdQuaternion): boolean {
+    return (
+      gdEqualApproxFloat(this.x, other.x) &&
+      gdEqualApproxFloat(this.y, other.y) &&
+      gdEqualApproxFloat(this.z, other.z) &&
+      gdEqualApproxFloat(this.w, other.w)
+    );
+  }
+
+  isFinite(): boolean {
+    return (
+      Number.isFinite(this.x) && Number.isFinite(this.y) && Number.isFinite(this.z) && Number.isFinite(this.w)
+    );
+  }
+
+  inverse(): GdQuaternion {
+    return new GdQuaternion(-this.x, -this.y, -this.z, this.w);
+  }
+
+  angleTo(other: GdQuaternion): number {
+    const d = gdQuatDot(this, other);
+    const dd = Math.fround(d * d);
+    const value = Math.fround(Math.fround(dd * 2) - 1);
+    return gdFloatAcos(value);
+  }
+
+  getAngle(): number {
+    return Math.fround(2 * gdFloatAcos(this.w));
+  }
+
+  getAxis(): GdVector3 {
+    if (Math.abs(this.w) > 1 - 0.00001) {
+      return new GdVector3(this.x, this.y, this.z);
+    }
+    const oneMinusW2 = Math.fround(1 - Math.fround(this.w * this.w));
+    const r = Math.fround(1 / Math.fround(Math.sqrt(oneMinusW2)));
+    return new GdVector3(this.x * r, this.y * r, this.z * r);
+  }
+
+  slerp(to: GdQuaternion, weight: number): GdQuaternion {
+    const wgt = Math.fround(weight);
+    let cosom = gdQuatDot(this, to);
+    let target = to;
+    if (cosom < 0) {
+      cosom = -cosom;
+      target = to.negate();
+    }
+    let scale0: number;
+    let scale1: number;
+    if (Math.fround(1 - cosom) > 0.00001) {
+      const omega = gdFloatAcos(cosom);
+      const sinom = Math.fround(Math.sin(omega));
+      scale0 = Math.fround(Math.sin((1.0 - wgt) * omega) / sinom);
+      scale1 = Math.fround(Math.sin(wgt * omega) / sinom);
+    } else {
+      scale0 = Math.fround(1 - wgt);
+      scale1 = wgt;
+    }
+    return new GdQuaternion(
+      Math.fround(Math.fround(scale0 * this.x) + Math.fround(scale1 * target.x)),
+      Math.fround(Math.fround(scale0 * this.y) + Math.fround(scale1 * target.y)),
+      Math.fround(Math.fround(scale0 * this.z) + Math.fround(scale1 * target.z)),
+      Math.fround(Math.fround(scale0 * this.w) + Math.fround(scale1 * target.w)),
+    );
+  }
+
+  toPrintString(): string {
+    return `(${gdFormatFloat32Trim(this.x)}, ${gdFormatFloat32Trim(this.y)}, ${gdFormatFloat32Trim(this.z)}, ${gdFormatFloat32Trim(this.w)})`;
   }
 }
 

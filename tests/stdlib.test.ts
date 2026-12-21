@@ -16,6 +16,8 @@ import {
   GdVector3i,
   GdVector4,
   GdVector4i,
+  GdPlane,
+  GdQuaternion,
   gdJsonParse,
   gdJsonStringify,
   gdRange,
@@ -40,6 +42,7 @@ import {
   gdFloatRound,
   gdFormatFloat,
   gdFormatFloat32,
+  gdFormatFloat32Trim,
   gdBezierInterpolate,
   gdCubicInterpolate,
   gdCubicInterpolateInTime,
@@ -1161,5 +1164,63 @@ describe("P16 Vector4 contracts", () => {
     expect(new GdVector4i(1, 1, 3, 2).minAxisIndex()).toBe(1);
     expect(() => new GdVector4i(2147483647, 0, 0, 0).lengthSquared()).toThrow(RangeError);
     expect(() => vi.divInt(0)).toThrow(RangeError);
+  });
+});
+
+describe("P17 Plane and Quaternion contracts", () => {
+  it("supports Plane operations and value semantics", () => {
+    expect(gdFormatFloat32Trim(4)).toBe("4");
+    expect(gdFormatFloat32Trim(2.5)).toBe("2.5");
+    expect(gdFormatFloat32Trim(-0.57735)).toBe("-0.57735");
+    const p = new GdPlane(3, 4, 0, 10);
+    expect(p.toPrintString()).toBe("[N: (3.0, 4.0, 0.0), D: 10]");
+    expect(p.normal.toPrintString()).toBe("(3.0, 4.0, 0.0)");
+    expect(p.distanceTo(new GdVector3(0, 0, 0))).toBe(-10);
+    expect(p.getCenter().toPrintString()).toBe("(30.0, 40.0, 0.0)");
+    expect(p.normalized().toPrintString()).toBe("[N: (0.6, 0.8, 0.0), D: 2]");
+    expect(p.project(new GdVector3(9, 9, 9)).toPrintString()).toBe("(-150.0, -203.0, 9.0)");
+    expect(p.hasPoint(new GdVector3(2, 1, 0))).toBe(true);
+    expect(p.hasPoint(new GdVector3(2, 0, 0), 0.000001)).toBe(false);
+    expect(p.isPointOver(new GdVector3(2, 0, 0))).toBe(false);
+    expect(p.isPointOver(new GdVector3(2, 2, 0))).toBe(true);
+    expect(new GdPlane(new GdVector3(0, 0, 1), new GdVector3(0, 0, 5)).toPrintString()).toBe("[N: (0.0, 0.0, 1.0), D: 5]");
+    expect(new GdPlane(new GdVector3(1, 0, 0), new GdVector3(0, 1, 0), new GdVector3(0, 0, 1)).toPrintString()).toBe(
+      "[N: (-0.57735, -0.57735, -0.57735), D: -0.57735]",
+    );
+    expect(new GdPlane(1, 2, 3, 4).negate().toPrintString()).toBe("[N: (-1.0, -2.0, -3.0), D: -4]");
+    const copy = new GdPlane(p);
+    expect(copy.equals(new GdPlane(3, 4, 0, 10))).toBe(true);
+    expect(new GdPlane(1, 2, 3, 4).isEqualApprox(new GdPlane(1, 2, 3, 4.00001))).toBe(true);
+    expect(p.isFinite()).toBe(true);
+    expect(new GdPlane(new GdVector3(Infinity, 0, 0), 0).isFinite()).toBe(false);
+    const normal = p.normal;
+    normal.x = 8;
+    expect(p.normal.toPrintString()).toBe("(3.0, 4.0, 0.0)");
+    p.x = 5;
+    expect(p.normal.toPrintString()).toBe("(5.0, 4.0, 0.0)");
+  });
+
+  it("supports Quaternion operations and rotations", () => {
+    const identity = new GdQuaternion();
+    expect(identity.toPrintString()).toBe("(0, 0, 0, 1)");
+    const q = new GdQuaternion(new GdVector3(0, 1, 0), 1);
+    expect(q.toPrintString()).toBe("(0, 0.479426, 0, 0.877583)");
+    expect(q.length()).toBeCloseTo(1, 6);
+    expect(q.isNormalized()).toBe(true);
+    const q2 = new GdQuaternion(new GdVector3(1, 0, 0), new GdVector3(0, 1, 0));
+    expect(q2.toPrintString()).toBe("(0, 0, 0.707107, 0.707107)");
+    expect(q.mulVector(new GdVector3(1, 0, 0)).toPrintString()).toBe("(0.540302, 0.0, -0.841471)");
+    expect(q.mulVectorInverse(new GdVector3(1, 0, 0)).toPrintString()).toBe("(0.540302, 0.0, 0.841471)");
+    expect(new GdQuaternion(1, 2, 3, 4).normalized().toPrintString()).toBe("(0.182574, 0.365148, 0.547723, 0.730297)");
+    expect(q.getAxis().toPrintString()).toBe("(0.0, 1.0, 0.0)");
+    expect(q.getAngle()).toBe(1);
+    expect(q.angleTo(new GdQuaternion(new GdVector3(0, 1, 0), 2))).toBe(1);
+    expect(q.dot(new GdQuaternion(new GdVector3(0, 1, 0), 2))).toBeCloseTo(0.87758255, 6);
+    expect(q.slerp(new GdQuaternion(new GdVector3(0, 1, 0), 2), 0.5).toPrintString()).toBe("(0, 0.681639, 0, 0.731689)");
+    expect(q.mul(q).toPrintString()).toBe("(0, 0.841471, 0, 0.540302)");
+    expect(q.divScalar(2).toPrintString()).toBe("(0, 0.239713, 0, 0.438791)");
+    expect(q.inverse().toPrintString()).toBe("(0, -0.479426, 0, 0.877583)");
+    expect(new GdQuaternion(1, 2, 3, 4).isFinite()).toBe(true);
+    expect(new GdQuaternion(Number.NaN, 0, 0, 1).isFinite()).toBe(false);
   });
 });
