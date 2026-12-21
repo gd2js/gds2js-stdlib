@@ -7,7 +7,7 @@
 ## 包含的包
 
 - `@gds2js/runtime`：值格式化（double / float32 / Color 规则）、整数安全边界、内建与数值/随机辅助函数、Host 接口与内存端口（文件随机读写/CSV/目录句柄、OS 信息与时区注入）。
-- `@gds2js/containers`：`GdArray` / `GdDict` / `Variant`、Packed 数组（String / Int32 / Int64 / Float32 / Float64 / Byte）、`Vector2` / `Vector2i` / `Vector3` / `Vector3i`、`Rect2` / `Rect2i`、`Color`、JSON 与 Time 辅助函数，以及 Godot 逐字节格式化。
+- `@gds2js/containers`：`GdArray` / `GdDict` / `Variant`、Packed 数组（String / Int32 / Int64 / Float32 / Float64 / Byte）、`Vector2` / `Vector2i` / `Vector3` / `Vector3i` / `Vector4` / `Vector4i`、`Rect2` / `Rect2i`、`Color`、JSON 与 Time 辅助函数，以及 Godot 逐字节格式化。
 - `@gds2js/host-node`：Node 适配器（`node:fs` / `node:os` / `process` 白名单子集，含目录操作与 OS 信息）。
 - `@gds2js/host-web`：浏览器适配器，默认内存 FS，可注入 OPFS。
 - `@gds2js/host-scriptc`：scriptc 静态可编译适配器。
@@ -17,7 +17,7 @@
 - 产物只依赖这些包的公开类型面，不直接 import `node:*`。
 - 宿主差异走适配器；能力位关闭时抛 `HostCapabilityError`，不静默降级。
 - golden 由编译器主仓持有；本仓库只维护运行时/适配器契约测试（`tests/stdlib.test.ts`）。
-- 已覆盖 P13（Packed 数组与数学值类型）、P14（宿主端口扩展）与 P15（64 位 Packed 数组及 String / Array / Dictionary 遗留方法）；对应 golden、白名单与差异台账见主仓 `docs/P13-REPORT.md`、`docs/P14-REPORT.md`、`docs/P15-REPORT.md`、`docs/SUPPORTED.md`。
+- 已覆盖 P13（Packed 数组与数学值类型）、P14（宿主端口扩展）、P15（64 位 Packed 数组及 String / Array / Dictionary 遗留方法）与 P16（`Vector4` / `Vector4i` 核心）；对应 golden、白名单与差异台账见主仓 `docs/P13-REPORT.md`、`docs/P14-REPORT.md`、`docs/P15-REPORT.md`、`docs/P16-REPORT.md`、`docs/SUPPORTED.md`。
 
 ## 本地命令
 

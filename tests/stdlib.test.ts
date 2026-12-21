@@ -14,6 +14,8 @@ import {
   GdRect2i,
   GdVector3,
   GdVector3i,
+  GdVector4,
+  GdVector4i,
   gdJsonParse,
   gdJsonStringify,
   gdRange,
@@ -1125,5 +1127,39 @@ describe("P15 stdlib leftovers contracts", () => {
     expect(deep.toPrintString()).toBe('{ "a": 1, "b": 2, "c": 5 }');
     expect(deep.getOrAdd("z", 9)).toBe(9);
     expect(dict.has("z")).toBe(false);
+  });
+});
+
+describe("P16 Vector4 contracts", () => {
+  it("supports Vector4 and Vector4i operations", () => {
+    const v = new GdVector4(1.5, -2.25, 3.0, 4.25);
+    expect(v.toPrintString()).toBe("(1.5, -2.25, 3.0, 4.25)");
+    expect(v.add(new GdVector4(1, 1, 1, 1)).toPrintString()).toBe("(2.5, -1.25, 4.0, 5.25)");
+    expect(v.scale(2).toPrintString()).toBe("(3.0, -4.5, 6.0, 8.5)");
+    expect(v.negate().toPrintString()).toBe("(-1.5, 2.25, -3.0, -4.25)");
+    expect(v.length()).toBe(Math.fround(Math.sqrt(v.lengthSquared())));
+    expect(new GdVector4(3, 0, 0, 4).length()).toBe(5);
+    expect(new GdVector4(1, 2, 3, 4).distanceTo(new GdVector4(1, 2, 3, 4))).toBe(0);
+    expect(new GdVector4(1, 2, 3, 4).maxAxisIndex()).toBe(3);
+    expect(new GdVector4(1, 2, 3, 4).minAxisIndex()).toBe(0);
+    expect(new GdVector4(1, 1, 1, 1).maxAxisIndex()).toBe(0);
+    expect(new GdVector4(1, 1, 1, 1).minAxisIndex()).toBe(3);
+    expect(new GdVector4(2, 2, 1, 2).maxAxisIndex()).toBe(0);
+    expect(new GdVector4(2, 2, 1, 2).minAxisIndex()).toBe(2);
+    expect(new GdVector4(1, 2, 3, 4).snapped(new GdVector4(0.5, 0.5, 0.5, 0.5)).toPrintString()).toBe("(1.0, 2.0, 3.0, 4.0)");
+    const vi = new GdVector4i(3, -4, 5, -6);
+    expect(vi.toPrintString()).toBe("(3, -4, 5, -6)");
+    expect(vi.add(new GdVector4i(1, 2, 3, 4)).toPrintString()).toBe("(4, -2, 8, -2)");
+    expect(vi.divVec(new GdVector4i(2, 2, 2, 2)).toPrintString()).toBe("(1, -2, 2, -3)");
+    expect(vi.scaleInt(2).toPrintString()).toBe("(6, -8, 10, -12)");
+    expect(vi.scaleFloat(2).toPrintString()).toBe("(6.0, -8.0, 10.0, -12.0)");
+    expect(vi.scaleFloat(0.5).toPrintString()).toBe("(1.5, -2.0, 2.5, -3.0)");
+    expect(vi.clampi(0, 4).toPrintString()).toBe("(3, 0, 4, 0)");
+    expect(new GdVector4(new GdVector4i(1, 2, 3, 4)).toPrintString()).toBe("(1.0, 2.0, 3.0, 4.0)");
+    expect(new GdVector4i(new GdVector4(1.9, -2.9, 3.1, 4.9)).toPrintString()).toBe("(1, -2, 3, 4)");
+    expect(new GdVector4i(1, 2, 3, 1).maxAxisIndex()).toBe(2);
+    expect(new GdVector4i(1, 1, 3, 2).minAxisIndex()).toBe(1);
+    expect(() => new GdVector4i(2147483647, 0, 0, 0).lengthSquared()).toThrow(RangeError);
+    expect(() => vi.divInt(0)).toThrow(RangeError);
   });
 });
