@@ -7,6 +7,10 @@ import {
   GdPackedInt32Array,
   GdPackedInt64Array,
   GdPackedStringArray,
+  GdPackedVector2Array,
+  GdPackedVector3Array,
+  GdPackedVector4Array,
+  GdPackedColorArray,
   GdVector2,
   GdVector2i,
   GdColor,
@@ -1222,5 +1226,77 @@ describe("P17 Plane and Quaternion contracts", () => {
     expect(q.inverse().toPrintString()).toBe("(0, -0.479426, 0, 0.877583)");
     expect(new GdQuaternion(1, 2, 3, 4).isFinite()).toBe(true);
     expect(new GdQuaternion(Number.NaN, 0, 0, 1).isFinite()).toBe(false);
+  });
+});
+
+describe("P18 packed math array contracts", () => {
+  it("supports PackedVector2Array and PackedVector3Array", () => {
+    const v2 = new GdPackedVector2Array([new GdVector2(3, 1), new GdVector2(1, 2), new GdVector2(2, 0)]);
+    expect(v2.toPrintString()).toBe("[(3.0, 1.0), (1.0, 2.0), (2.0, 0.0)]");
+    expect(v2.size()).toBe(3);
+    const first = v2.get(0);
+    first.x = 99;
+    expect(v2.get(0).toPrintString()).toBe("(3.0, 1.0)");
+    v2.sort();
+    expect(v2.toPrintString()).toBe("[(1.0, 2.0), (2.0, 0.0), (3.0, 1.0)]");
+    expect(v2.bsearch(new GdVector2(1, 2))).toBe(0);
+    expect(v2.bsearch(new GdVector2(1, 2), false)).toBe(1);
+    expect(v2.bsearch(new GdVector2(9, 9))).toBe(3);
+    const value = new GdVector2(5, 5);
+    v2.append(value);
+    value.x = 77;
+    expect(v2.get(3).toPrintString()).toBe("(5.0, 5.0)");
+    v2.appendArray(new GdPackedVector2Array([new GdVector2(6, 6)]));
+    expect(v2.erase(new GdVector2(5, 5))).toBe(true);
+    expect(v2.has(new GdVector2(6, 6))).toBe(true);
+    expect(v2.count(new GdVector2(1, 2))).toBe(1);
+    expect(v2.find(new GdVector2(6, 6))).toBe(3);
+    expect(v2.slice(1, 3).toPrintString()).toBe("[(2.0, 0.0), (3.0, 1.0)]");
+    expect(v2.slice(-2).toPrintString()).toBe("[(3.0, 1.0), (6.0, 6.0)]");
+    expect(new GdPackedVector2Array([new GdVector2(1, 2), new GdVector2(-3, 4)]).toByteArray().values()).toEqual([
+      0, 0, 128, 63, 0, 0, 0, 64, 0, 0, 64, 192, 0, 0, 128, 64,
+    ]);
+    const defaults = new GdPackedVector2Array();
+    defaults.resize(2);
+    expect(defaults.toPrintString()).toBe("[(0.0, 0.0), (0.0, 0.0)]");
+    expect(new GdPackedVector2Array([new GdVector2(1, 2)]).equals(new GdPackedVector2Array([new GdVector2(1, 2)]))).toBe(true);
+    const v3 = new GdPackedVector3Array([new GdVector3(1, 2, 3)]);
+    expect(v3.concat(new GdPackedVector3Array([new GdVector3(4, 5, 6)])).toPrintString()).toBe(
+      "[(1.0, 2.0, 3.0), (4.0, 5.0, 6.0)]",
+    );
+    expect(v3.toByteArray().values()).toEqual([0, 0, 128, 63, 0, 0, 0, 64, 0, 0, 64, 64]);
+    const sorted3 = new GdPackedVector3Array([new GdVector3(3, 1, 2), new GdVector3(1, 2, 3), new GdVector3(1, 1, 5)]);
+    sorted3.sort();
+    expect(sorted3.toPrintString()).toBe("[(1.0, 1.0, 5.0), (1.0, 2.0, 3.0), (3.0, 1.0, 2.0)]");
+  });
+
+  it("supports PackedVector4Array and PackedColorArray", () => {
+    const v4 = new GdPackedVector4Array([new GdVector4(1, 2, 3, 4)]);
+    expect(v4.toPrintString()).toBe("[(1.0, 2.0, 3.0, 4.0)]");
+    expect(v4.toByteArray().values()).toEqual([0, 0, 128, 63, 0, 0, 0, 64, 0, 0, 64, 64, 0, 0, 128, 64]);
+    const z4 = new GdPackedVector4Array();
+    z4.resize(2);
+    expect(z4.toPrintString()).toBe("[(0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0)]");
+    const c = new GdPackedColorArray([new GdColor(1, 0.5, 0, 1)]);
+    expect(c.toPrintString()).toBe("[(1.0, 0.5, 0.0, 1.0)]");
+    expect(c.toByteArray().values()).toEqual([0, 0, 128, 63, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 128, 63]);
+    const zc = new GdPackedColorArray();
+    zc.resize(2);
+    expect(zc.toPrintString()).toBe("[(0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0, 1.0)]");
+    const colors = new GdPackedColorArray([
+      new GdColor(0.5, 0.2, 0, 1),
+      new GdColor(0.5, 0.1, 0, 1),
+      new GdColor(0.5, 0.1, 0.5, 1),
+      new GdColor(0.5, 0.1, 0.5, 0.5),
+    ]);
+    colors.sort();
+    expect(colors.toPrintString()).toBe(
+      "[(0.5, 0.1, 0.0, 1.0), (0.5, 0.1, 0.5, 0.5), (0.5, 0.1, 0.5, 1.0), (0.5, 0.2, 0.0, 1.0)]",
+    );
+    expect(colors.bsearch(new GdColor(0.5, 0.1, 0.5, 1))).toBe(2);
+    expect(colors.bsearch(new GdColor(0.5, 0.1, 0.5, 1), false)).toBe(3);
+    const el = colors.get(0);
+    el.r = 0;
+    expect(colors.get(0).toPrintString()).toBe("(0.5, 0.1, 0.0, 1.0)");
   });
 });
