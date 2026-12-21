@@ -3,7 +3,9 @@ import {
   GdDict,
   GdPackedByteArray,
   GdPackedFloat32Array,
+  GdPackedFloat64Array,
   GdPackedInt32Array,
+  GdPackedInt64Array,
   GdPackedStringArray,
   GdVector2,
   GdVector2i,
@@ -91,6 +93,12 @@ import {
   gdStringToInt,
   gdStringTrimPrefix,
   gdStringTrimSuffix,
+  gdStringHexDecode,
+  gdStringJoin,
+  gdStringSplitFloats,
+  gdStringToUtf8Buffer,
+  gdStringUriDecode,
+  gdStringUriEncode,
   gdPrintraw,
   gdPrinterr,
   gdPrints,
@@ -1025,5 +1033,97 @@ describe("P14 host port contracts", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("P15 stdlib leftovers contracts", () => {
+  it("supports PackedInt64Array and PackedFloat64Array", () => {
+    const ints = new GdPackedInt64Array([3, 1, 2, 1]);
+    ints.sort();
+    expect(ints.toPrintString()).toBe("[1, 1, 2, 3]");
+    expect(ints.bsearch(2)).toBe(2);
+    expect(ints.bsearch(2, false)).toBe(3);
+    ints.append(4);
+    ints.appendArray(new GdPackedInt64Array([5, 6]));
+    expect(ints.size()).toBe(7);
+    expect(ints.toByteArray().values()).toEqual([
+      1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0,
+      5, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    expect(new GdPackedInt64Array([-1, 4294967296]).toByteArray().values()).toEqual([
+      255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 1, 0, 0, 0,
+    ]);
+    expect(new GdPackedInt64Array([1.9, -2.9]).values()).toEqual([1, -2]);
+    expect(() => new GdPackedInt64Array([Math.pow(2, 60)])).toThrow(RangeError);
+    const floats = new GdPackedFloat64Array([1, 2.5]);
+    expect(floats.toPrintString()).toBe("[1.0, 2.5]");
+    expect(floats.concat(new GdPackedFloat64Array([3])).toPrintString()).toBe("[1.0, 2.5, 3.0]");
+    expect(floats.equals(new GdPackedFloat64Array([1.0, 2.5]))).toBe(true);
+    expect(new GdPackedFloat64Array([1.5, -2.0]).toByteArray().values()).toEqual([
+      0, 0, 0, 0, 0, 0, 248, 63, 0, 0, 0, 0, 0, 0, 0, 192,
+    ]);
+    expect(floats.slice(-1).toPrintString()).toBe("[2.5]");
+  });
+
+  it("supports String extension helpers", () => {
+    expect(gdStringJoin("|", ["a", "b", "c"])).toBe("a|b|c");
+    expect(gdStringJoin("", ["a", "b"])).toBe("ab");
+    expect(gdStringJoin("|", [])).toBe("");
+    expect(gdStringSplitFloats("1,2.5,-3.25,1e2", ",")).toEqual([1, 2.5, -3.25, 100]);
+    expect(gdStringSplitFloats("", ",")).toEqual([]);
+    expect(gdStringSplitFloats("1,,2", ",")).toEqual([1, 0, 2]);
+    expect(gdStringSplitFloats("1,,2", ",", false)).toEqual([1, 2]);
+    expect(gdStringSplitFloats("a::b::", "::")).toEqual([0, 0, 0]);
+    expect(() => gdStringSplitFloats("a", "")).toThrow(RangeError);
+    expect(gdStringHexDecode("414243")).toEqual([65, 66, 67]);
+    expect(gdStringHexDecode("0aFF")).toEqual([10, 255]);
+    expect(gdStringHexDecode("zz")).toEqual([]);
+    expect(gdStringHexDecode("414")).toEqual([]);
+    expect(gdStringToUtf8Buffer("héllo")).toEqual([104, 195, 169, 108, 108, 111]);
+    expect(gdStringToUtf8Buffer("")).toEqual([]);
+    expect(gdStringUriEncode("a b/c?d=e&f=g#h")).toBe("a%20b%2Fc%3Fd%3De%26f%3Dg%23h");
+    expect(gdStringUriEncode("hello_world-1.2~3+4%5")).toBe("hello_world-1.2~3%2B4%255");
+    expect(gdStringUriEncode("中文")).toBe("%E4%B8%AD%E6%96%87");
+    expect(gdStringUriDecode("a%20b%2Fc%3Fd%E4%B8%AD")).toBe("a b/c?d中");
+    expect(gdStringUriDecode("bad%zz")).toBe("bad%zz");
+    expect(gdStringUriDecode("a+b")).toBe("a b");
+  });
+
+  it("supports Array search, custom sort and RNG helpers", () => {
+    const array = new GdArray([10, 20, 20, 30, 40], "int");
+    expect(array.bsearch(20)).toBe(1);
+    expect(array.bsearch(20, false)).toBe(3);
+    expect(array.bsearch(5)).toBe(0);
+    expect(array.bsearch(50)).toBe(5);
+    expect(array.bsearchCustom(20, (left, right) => Number(left) < Number(right))).toBe(1);
+    const descending = new GdArray([3, 1, 4, 1, 5, 9, 2], "int");
+    descending.sortCustom((left, right) => Number(left) > Number(right));
+    expect(descending.toPrintString()).toBe("[9, 5, 4, 3, 2, 1, 1]");
+    const values = new GdArray([1, 2, 3, 4, 5, 6], "int");
+    gdSeed(12345);
+    expect([values.pickRandom(), values.pickRandom(), values.pickRandom()]).toEqual([3, 2, 4]);
+    gdSeed(12345);
+    values.shuffle();
+    expect(values.toPrintString()).toBe("[5, 1, 4, 2, 6, 3]");
+    const empty = new GdArray([], "int");
+    empty.shuffle();
+    expect(() => empty.pickRandom()).toThrow(RangeError);
+  });
+
+  it("supports Dictionary get_or_add, merged, recursive_equal and duplicate_deep", () => {
+    const dict = new GdDict([["a", 1], ["b", 2]], "int");
+    expect(dict.getOrAdd("a", 9)).toBe(1);
+    expect(dict.getOrAdd("c", 5)).toBe(5);
+    expect(dict.toPrintString()).toBe('{ "a": 1, "b": 2, "c": 5 }');
+    const other = new GdDict([["b", 20], ["d", 4]], "int");
+    expect(dict.merged(other).toPrintString()).toBe('{ "a": 1, "b": 2, "c": 5, "d": 4 }');
+    expect(dict.merged(other, true).toPrintString()).toBe('{ "a": 1, "b": 20, "c": 5, "d": 4 }');
+    expect(dict.toPrintString()).toBe('{ "a": 1, "b": 2, "c": 5 }');
+    expect(dict.recursiveEqual(new GdDict([["a", 1], ["b", 2], ["c", 5]], "int"), 5)).toBe(true);
+    expect(dict.recursiveEqual(other, 5)).toBe(false);
+    const deep = dict.duplicateDeep(2);
+    expect(deep.toPrintString()).toBe('{ "a": 1, "b": 2, "c": 5 }');
+    expect(deep.getOrAdd("z", 9)).toBe(9);
+    expect(dict.has("z")).toBe(false);
   });
 });

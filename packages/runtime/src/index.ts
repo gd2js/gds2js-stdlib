@@ -1489,6 +1489,124 @@ export function gdStringIsEmpty(value: string): boolean {
   return value.length === 0;
 }
 
+export function gdStringJoin(separator: string, parts: readonly string[]): string {
+  let result = "";
+  for (let index = 0; index < parts.length; index += 1) {
+    if (index > 0) {
+      result += separator;
+    }
+    result += parts[index] ?? "";
+  }
+  return result;
+}
+
+export function gdStringSplitFloats(value: string, delimiter: string, allowEmpty = true): number[] {
+  if (delimiter.length === 0) {
+    throw new RangeError("String.split_floats delimiter must not be empty");
+  }
+  const result: number[] = [];
+  const length = value.length;
+  if (length === 0) {
+    return result;
+  }
+  let from = 0;
+  for (;;) {
+    let end = value.indexOf(delimiter, from);
+    if (end < 0) {
+      end = length;
+    }
+    if (allowEmpty || end > from) {
+      result.push(gdStringToFloat(value.slice(from, end)));
+    }
+    if (end === length) {
+      break;
+    }
+    from = end + delimiter.length;
+  }
+  return result;
+}
+
+export function gdStringHexDecode(value: string): number[] {
+  if (value.length % 2 !== 0) {
+    return [];
+  }
+  const digit = (ch: string): number => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x30 && code <= 0x39) return code - 0x30;
+    if (code >= 0x41 && code <= 0x46) return code - 0x41 + 10;
+    if (code >= 0x61 && code <= 0x66) return code - 0x61 + 10;
+    return -1;
+  };
+  const bytes: number[] = [];
+  for (let index = 0; index < value.length; index += 2) {
+    const high = digit(value.charAt(index));
+    const low = digit(value.charAt(index + 1));
+    if (high < 0 || low < 0) {
+      return [];
+    }
+    bytes.push(high * 16 + low);
+  }
+  return bytes;
+}
+
+export function gdStringToUtf8Buffer(value: string): number[] {
+  return gdEncodeUtf8(value);
+}
+
+export function gdStringUriEncode(value: string): string {
+  const bytes = gdEncodeUtf8(value);
+  const hex = "0123456789ABCDEF";
+  let result = "";
+  for (const byte of bytes) {
+    const unreserved =
+      (byte >= 0x41 && byte <= 0x5a) ||
+      (byte >= 0x61 && byte <= 0x7a) ||
+      (byte >= 0x30 && byte <= 0x39) ||
+      byte === 0x5f ||
+      byte === 0x2e ||
+      byte === 0x2d ||
+      byte === 0x7e;
+    if (unreserved) {
+      result += String.fromCharCode(byte);
+    } else {
+      result += `%${hex[byte >> 4] ?? "0"}${hex[byte & 0x0f] ?? "0"}`;
+    }
+  }
+  return result;
+}
+
+export function gdStringUriDecode(value: string): string {
+  const bytes = gdEncodeUtf8(value);
+  const out: number[] = [];
+  const hexValue = (code: number): number => {
+    if (code >= 0x30 && code <= 0x39) return code - 0x30;
+    if (code >= 0x41 && code <= 0x46) return code - 0x41 + 10;
+    return 0;
+  };
+  for (let index = 0; index < bytes.length; index += 1) {
+    const byte = bytes[index] ?? 0;
+    if (byte === 0x25 && index + 2 < bytes.length) {
+      const first = bytes[index + 1] ?? 0;
+      const second = bytes[index + 2] ?? 0;
+      const firstOk = (first >= 0x30 && first <= 0x39) || (first >= 0x41 && first <= 0x5a);
+      const secondOk = (second >= 0x30 && second <= 0x39) || (second >= 0x41 && second <= 0x5a);
+      if (firstOk) {
+        if (secondOk) {
+          out.push(hexValue(first) * 16 + hexValue(second));
+          index += 2;
+        }
+      } else {
+        out.push(byte);
+      }
+    } else if (byte === 0x2b) {
+      out.push(0x20);
+    } else {
+      out.push(byte);
+    }
+  }
+  return gdDecodeUtf8(out);
+}
+
 export function gdPrint(host: Host, parts: readonly string[]): void {
   const text = parts.join("").replace(/\r?\n/g, HOST_NEWLINE);
   host.print(text);
