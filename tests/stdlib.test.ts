@@ -1842,3 +1842,34 @@ describe("P30 hash contracts", () => {
     expect(gdHashValue(new GdPackedVector4Array([new GdVector4(1, 2, 3, 4)]), "packed:vector4")).toBe(3873189715);
   });
 });
+
+describe("P31 quaternion euler contracts", () => {
+  it("computes Euler angles in all orders", () => {
+    const q = gdQuaternionFromEuler(new GdVector3(0.3, 0.5, 0.7)).normalized();
+    expect(q.getEuler().toPrintString()).toBe("(0.3, 0.5, 0.7)");
+    expect(q.getEuler(0).toPrintString()).toBe("(0.338888, 0.475758, 0.539938)");
+    expect(q.getEuler(1).toPrintString()).toBe("(0.606797, 0.540923, 0.47461)");
+    expect(q.getEuler(2).toPrintString()).toBe("(0.3, 0.5, 0.7)");
+    expect(q.getEuler(3).toPrintString()).toBe("(0.384332, 0.256044, 0.66295)");
+    expect(q.getEuler(4).toPrintString()).toBe("(0.531946, 0.233738, 0.55891)");
+    expect(q.getEuler(5).toPrintString()).toBe("(0.544077, 0.200961, 0.679089)");
+    expect(new GdQuaternion().getEuler().toPrintString()).toBe("(0.0, 0.0, 0.0)");
+    expect(new GdQuaternion(new GdVector3(0, 1, 0), 1.2).getEuler().toPrintString()).toBe("(0.0, 1.2, 0.0)");
+    expect(new GdQuaternion(new GdVector3(1, 0, 0), 0.5).getEuler().toPrintString()).toBe("(0.5, 0.0, 0.0)");
+    expect(new GdQuaternion(new GdVector3(1, 0, 0), 0.5).getEuler(0).toPrintString()).toBe("(0.5, 0.0, 0.0)");
+    expect(new GdQuaternion(new GdVector3(0, 1, 0), 0.5).getEuler().toPrintString()).toBe("(0.0, 0.5, 0.0)");
+    expect(new GdQuaternion(new GdVector3(0, 1, 0), 0.5).getEuler(0).toPrintString()).toBe("(0.0, 0.5, 0.0)");
+    expect(new GdQuaternion(new GdVector3(0, 0, 1), 0.8).getEuler().toPrintString()).toBe("(0.0, 0.0, 0.8)");
+    expect(new GdQuaternion(new GdVector3(0, 0, 1), 0.8).getEuler(5).toPrintString()).toBe("(0.0, 0.0, 0.8)");
+    const r = new GdQuaternion(new GdVector3(1, 2, 3).normalized(), 2.5).normalized();
+    expect(r.getEuler(0).toPrintString()).toBe("(-1.043025, 0.783631, 2.822018)");
+    expect(r.getEuler(1).toPrintString()).toBe("(1.869102, 2.331992, 0.224418)");
+    expect(r.getEuler(2).toPrintString()).toBe("(-0.658549, 1.102844, 1.941524)");
+    expect(r.getEuler(3).toPrintString()).toBe("(-2.008691, -3.043671, 0.828845)");
+    expect(r.getEuler(4).toPrintString()).toBe("(1.199526, -0.183112, 2.481243)");
+    expect(r.getEuler(5).toPrintString()).toBe("(1.20519, -0.066111, 2.310356)");
+    const re = new GdQuaternion(new GdVector3(0, 1, 0), 1.57079632679).normalized();
+    expect(re.getEuler().toPrintString()).toBe("(0.0, 1.570796, 0.0)");
+    expect(re.getEuler(0).toPrintString()).toBe("(0.0, 1.570796, 0.0)");
+  });
+});

@@ -2358,6 +2358,10 @@ export class GdQuaternion {
     return new GdVector3(this.x * r, this.y * r, this.z * r);
   }
 
+  getEuler(order = 2): GdVector3 {
+    return gdQuatGetEuler(this, order);
+  }
+
   log(): GdQuaternion {
     const srcV = this.getAxis().scale(this.getAngle());
     return new GdQuaternion(srcV.x, srcV.y, srcV.z, 0);
@@ -3187,6 +3191,125 @@ export function gdQuaternionFromEuler(euler: GdVector3): GdQuaternion {
     Math.fround(term(-sinA1, sinA2, cosA3) + term(cosA1, cosA2, sinA3)),
     Math.fround(term(sinA1, sinA2, sinA3) + term(cosA1, cosA2, cosA3)),
   );
+}
+
+function gdQuatGetEuler(q: GdQuaternion, order: number): GdVector3 {
+  const d = gdQuatDot(q, q);
+  const scale = Math.fround(2 / d);
+  const xs = Math.fround(q.x * scale);
+  const ys = Math.fround(q.y * scale);
+  const zs = Math.fround(q.z * scale);
+  const wx = Math.fround(q.w * xs);
+  const wy = Math.fround(q.w * ys);
+  const wz = Math.fround(q.w * zs);
+  const xx = Math.fround(q.x * xs);
+  const xy = Math.fround(q.x * ys);
+  const xz = Math.fround(q.x * zs);
+  const yy = Math.fround(q.y * ys);
+  const yz = Math.fround(q.y * zs);
+  const zz = Math.fround(q.z * zs);
+  const r00 = Math.fround(1 - Math.fround(yy + zz));
+  const r01 = Math.fround(xy - wz);
+  const r02 = Math.fround(xz + wy);
+  const r10 = Math.fround(xy + wz);
+  const r11 = Math.fround(1 - Math.fround(xx + zz));
+  const r12 = Math.fround(yz - wx);
+  const r20 = Math.fround(xz - wy);
+  const r21 = Math.fround(yz + wx);
+  const r22 = Math.fround(1 - Math.fround(xx + yy));
+  const epsilon = Math.fround(0.00000025);
+  const limit = Math.fround(1 - epsilon);
+  if (order === 0) {
+    const sy = r02;
+    if (sy < limit) {
+      if (sy > -limit) {
+        if (r10 === 0 && r01 === 0 && r12 === 0 && r21 === 0 && r11 === 1) {
+          return new GdVector3(0, Math.fround(Math.atan2(r02, r00)), 0);
+        }
+        return new GdVector3(
+          Math.fround(Math.atan2(-r12, r22)),
+          Math.fround(Math.asin(sy)),
+          Math.fround(Math.atan2(-r01, r00)),
+        );
+      }
+      return new GdVector3(Math.fround(Math.atan2(r21, r11)), Math.fround(-Math.PI / 2), 0);
+    }
+    return new GdVector3(Math.fround(Math.atan2(r21, r11)), Math.fround(Math.PI / 2), 0);
+  }
+  if (order === 1) {
+    const sz = r01;
+    if (sz < limit) {
+      if (sz > -limit) {
+        return new GdVector3(
+          Math.fround(Math.atan2(r21, r11)),
+          Math.fround(Math.atan2(r02, r00)),
+          Math.fround(Math.asin(-sz)),
+        );
+      }
+      return new GdVector3(Math.fround(-Math.atan2(r12, r22)), 0, Math.fround(Math.PI / 2));
+    }
+    return new GdVector3(Math.fround(-Math.atan2(r12, r22)), 0, Math.fround(-Math.PI / 2));
+  }
+  if (order === 2) {
+    const m12 = r12;
+    if (m12 < limit) {
+      if (m12 > -limit) {
+        if (r10 === 0 && r01 === 0 && r02 === 0 && r20 === 0 && r00 === 1) {
+          return new GdVector3(Math.fround(Math.atan2(-m12, r11)), 0, 0);
+        }
+        return new GdVector3(
+          Math.fround(Math.asin(-m12)),
+          Math.fround(Math.atan2(r02, r22)),
+          Math.fround(Math.atan2(r10, r11)),
+        );
+      }
+      return new GdVector3(Math.fround(Math.PI * 0.5), Math.fround(Math.atan2(r01, r00)), 0);
+    }
+    return new GdVector3(Math.fround(-Math.PI * 0.5), Math.fround(-Math.atan2(r01, r00)), 0);
+  }
+  if (order === 3) {
+    const sz = r10;
+    if (sz < limit) {
+      if (sz > -limit) {
+        return new GdVector3(
+          Math.fround(Math.atan2(-r12, r11)),
+          Math.fround(Math.atan2(-r20, r00)),
+          Math.fround(Math.asin(sz)),
+        );
+      }
+      return new GdVector3(Math.fround(Math.atan2(r21, r22)), 0, Math.fround(-Math.PI / 2));
+    }
+    return new GdVector3(Math.fround(Math.atan2(r21, r22)), 0, Math.fround(Math.PI / 2));
+  }
+  if (order === 4) {
+    const sx = r21;
+    if (sx < limit) {
+      if (sx > -limit) {
+        return new GdVector3(
+          Math.fround(Math.asin(sx)),
+          Math.fround(Math.atan2(-r20, r22)),
+          Math.fround(Math.atan2(-r01, r11)),
+        );
+      }
+      return new GdVector3(Math.fround(-Math.PI / 2), Math.fround(Math.atan2(r02, r00)), 0);
+    }
+    return new GdVector3(Math.fround(Math.PI / 2), Math.fround(Math.atan2(r02, r00)), 0);
+  }
+  if (order === 5) {
+    const sy = r20;
+    if (sy < limit) {
+      if (sy > -limit) {
+        return new GdVector3(
+          Math.fround(Math.atan2(r21, r22)),
+          Math.fround(Math.asin(-sy)),
+          Math.fround(Math.atan2(r10, r00)),
+        );
+      }
+      return new GdVector3(0, Math.fround(Math.PI / 2), Math.fround(-Math.atan2(r01, r11)));
+    }
+    return new GdVector3(0, Math.fround(-Math.PI / 2), Math.fround(-Math.atan2(r01, r11)));
+  }
+  return new GdVector3(0, 0, 0);
 }
 
 export function gdVector3OctahedronDecode(oct: GdVector2): GdVector3 {
