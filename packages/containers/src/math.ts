@@ -2362,6 +2362,37 @@ export class GdQuaternion {
     return gdQuatGetEuler(this, order);
   }
 
+  sphericalCubicInterpolate(
+    to: GdQuaternion,
+    preA: GdQuaternion,
+    postB: GdQuaternion,
+    weight: number,
+  ): GdQuaternion {
+    return gdQuaternionSphericalCubic(this, to, preA, postB, weight, false, 0, 0, 0);
+  }
+
+  sphericalCubicInterpolateInTime(
+    to: GdQuaternion,
+    preA: GdQuaternion,
+    postB: GdQuaternion,
+    weight: number,
+    toTime: number,
+    preTime: number,
+    postTime: number,
+  ): GdQuaternion {
+    return gdQuaternionSphericalCubic(
+      this,
+      to,
+      preA,
+      postB,
+      weight,
+      true,
+      Math.fround(toTime),
+      Math.fround(preTime),
+      Math.fround(postTime),
+    );
+  }
+
   log(): GdQuaternion {
     const srcV = this.getAxis().scale(this.getAngle());
     return new GdQuaternion(srcV.x, srcV.y, srcV.z, 0);
@@ -3191,6 +3222,153 @@ export function gdQuaternionFromEuler(euler: GdVector3): GdQuaternion {
     Math.fround(term(-sinA1, sinA2, cosA3) + term(cosA1, cosA2, sinA3)),
     Math.fround(term(sinA1, sinA2, sinA3) + term(cosA1, cosA2, cosA3)),
   );
+}
+
+function gdBasisFromQuaternionRows(q: GdQuaternion): number[] {
+  const d = gdQuatDot(q, q);
+  const scale = Math.fround(2 / d);
+  const xs = Math.fround(q.x * scale);
+  const ys = Math.fround(q.y * scale);
+  const zs = Math.fround(q.z * scale);
+  const wx = Math.fround(q.w * xs);
+  const wy = Math.fround(q.w * ys);
+  const wz = Math.fround(q.w * zs);
+  const xx = Math.fround(q.x * xs);
+  const xy = Math.fround(q.x * ys);
+  const xz = Math.fround(q.x * zs);
+  const yy = Math.fround(q.y * ys);
+  const yz = Math.fround(q.y * zs);
+  const zz = Math.fround(q.z * zs);
+  return [
+    Math.fround(1 - Math.fround(yy + zz)),
+    Math.fround(xy - wz),
+    Math.fround(xz + wy),
+    Math.fround(xy + wz),
+    Math.fround(1 - Math.fround(xx + zz)),
+    Math.fround(yz - wx),
+    Math.fround(xz - wy),
+    Math.fround(yz + wx),
+    Math.fround(1 - Math.fround(xx + yy)),
+  ];
+}
+
+function gdBasisColumn(rows: readonly number[], column: number): GdVector3 {
+  return new GdVector3(rows[column] ?? 0, rows[3 + column] ?? 0, rows[6 + column] ?? 0);
+}
+
+function gdBasisSignbit(value: number): boolean {
+  return value < 0 || Object.is(value, -0);
+}
+
+function gdQuatRotationQuaternion(q: GdQuaternion): GdQuaternion {
+  const rows = gdBasisFromQuaternionRows(q);
+  let x = gdBasisColumn(rows, 0);
+  let y = gdBasisColumn(rows, 1);
+  let z = gdBasisColumn(rows, 2);
+  x = x.normalized();
+  y = y.sub(x.scale(x.dot(y))).normalized();
+  z = z.sub(x.scale(x.dot(z))).sub(y.scale(y.dot(z))).normalized();
+  const m = [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z];
+  const r00 = m[0] ?? 0;
+  const r01 = m[1] ?? 0;
+  const r02 = m[2] ?? 0;
+  const r10 = m[3] ?? 0;
+  const r11 = m[4] ?? 0;
+  const r12 = m[5] ?? 0;
+  const r20 = m[6] ?? 0;
+  const r21 = m[7] ?? 0;
+  const r22 = m[8] ?? 0;
+  const d1 = Math.fround(Math.fround(r11 * r22) - Math.fround(r21 * r12));
+  const d2 = Math.fround(Math.fround(r01 * r22) - Math.fround(r21 * r02));
+  const d3 = Math.fround(Math.fround(r01 * r12) - Math.fround(r11 * r02));
+  const determinant = Math.fround(
+    Math.fround(Math.fround(r00 * d1) - Math.fround(r10 * d2)) + Math.fround(r20 * d3),
+  );
+  let matrix = m;
+  if (determinant < 0) {
+    matrix = m.map((value) => Math.fround(-value));
+  }
+  const a00 = matrix[0] ?? 0;
+  const a01 = matrix[1] ?? 0;
+  const a02 = matrix[2] ?? 0;
+  const a10 = matrix[3] ?? 0;
+  const a11 = matrix[4] ?? 0;
+  const a12 = matrix[5] ?? 0;
+  const a20 = matrix[6] ?? 0;
+  const a21 = matrix[7] ?? 0;
+  const a22 = matrix[8] ?? 0;
+  const trace = Math.fround(Math.fround(a00 + a11) + a22);
+  const temp = [0, 0, 0, 0];
+  if (trace > 0) {
+    let s = Math.fround(Math.sqrt(Math.fround(trace + 1)));
+    temp[3] = Math.fround(s * 0.5);
+    s = Math.fround(0.5 / s);
+    temp[0] = Math.fround(Math.fround(a21 - a12) * s);
+    temp[1] = Math.fround(Math.fround(a02 - a20) * s);
+    temp[2] = Math.fround(Math.fround(a10 - a01) * s);
+  } else {
+    const i = a00 < a11 ? (a11 < a22 ? 2 : 1) : a00 < a22 ? 2 : 0;
+    const j = (i + 1) % 3;
+    const k = (i + 2) % 3;
+    const at = (row: number, column: number): number => matrix[row * 3 + column] ?? 0;
+    let s = Math.fround(
+      Math.fround(Math.fround(at(i, i) - at(j, j)) - at(k, k)) + 1,
+    );
+    s = Math.fround(Math.sqrt(s));
+    temp[i] = Math.fround(s * 0.5);
+    s = Math.fround(0.5 / s);
+    temp[3] = Math.fround(Math.fround(at(k, j) - at(j, k)) * s);
+    temp[j] = Math.fround(Math.fround(at(j, i) + at(i, j)) * s);
+    temp[k] = Math.fround(Math.fround(at(k, i) + at(i, k)) * s);
+  }
+  return new GdQuaternion(temp[0] ?? 0, temp[1] ?? 0, temp[2] ?? 0, temp[3] ?? 0);
+}
+
+function gdQuaternionSphericalCubic(
+  from: GdQuaternion,
+  to: GdQuaternion,
+  preA: GdQuaternion,
+  postB: GdQuaternion,
+  weight: number,
+  inTime: boolean,
+  toTime: number,
+  preTime: number,
+  postTime: number,
+): GdQuaternion {
+  let fromQ = gdQuatRotationQuaternion(from);
+  let preQ = gdQuatRotationQuaternion(preA);
+  let toQ = gdQuatRotationQuaternion(to);
+  let postQ = gdQuatRotationQuaternion(postB);
+  const flip1 = gdBasisSignbit(fromQ.dot(preQ));
+  if (flip1) preQ = preQ.negate();
+  const flip2 = gdBasisSignbit(fromQ.dot(toQ));
+  if (flip2) toQ = toQ.negate();
+  const flip3 = flip2 ? toQ.dot(postQ) <= 0 : gdBasisSignbit(toQ.dot(postQ));
+  if (flip3) postQ = postQ.negate();
+  const w = Math.fround(weight);
+  const interpolate = (a: number, b: number, c: number, d: number): number =>
+    inTime
+      ? gdFloatCubicInterpolateInTime(a, b, c, d, w, toTime, preTime, postTime)
+      : gdFloatCubicInterpolate(a, b, c, d, w);
+  let lnFrom = new GdQuaternion(0, 0, 0, 0);
+  let lnTo = fromQ.inverse().mul(toQ).log();
+  let lnPre = fromQ.inverse().mul(preQ).log();
+  let lnPost = fromQ.inverse().mul(postQ).log();
+  let ln = new GdQuaternion(0, 0, 0, 0);
+  ln.x = interpolate(lnFrom.x, lnTo.x, lnPre.x, lnPost.x);
+  ln.y = interpolate(lnFrom.y, lnTo.y, lnPre.y, lnPost.y);
+  ln.z = interpolate(lnFrom.z, lnTo.z, lnPre.z, lnPost.z);
+  const q1 = fromQ.mul(ln.exp());
+  lnFrom = toQ.inverse().mul(fromQ).log();
+  lnTo = new GdQuaternion(0, 0, 0, 0);
+  lnPre = toQ.inverse().mul(preQ).log();
+  lnPost = toQ.inverse().mul(postQ).log();
+  ln = new GdQuaternion(0, 0, 0, 0);
+  ln.x = interpolate(lnFrom.x, lnTo.x, lnPre.x, lnPost.x);
+  ln.y = interpolate(lnFrom.y, lnTo.y, lnPre.y, lnPost.y);
+  ln.z = interpolate(lnFrom.z, lnTo.z, lnPre.z, lnPost.z);
+  const q2 = toQ.mul(ln.exp());
+  return q1.slerp(q2, w);
 }
 
 function gdQuatGetEuler(q: GdQuaternion, order: number): GdVector3 {

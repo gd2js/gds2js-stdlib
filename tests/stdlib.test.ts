@@ -1873,3 +1873,35 @@ describe("P31 quaternion euler contracts", () => {
     expect(re.getEuler(0).toPrintString()).toBe("(0.0, 1.570796, 0.0)");
   });
 });
+
+describe("P32 quaternion spline contracts", () => {
+  it("interpolates spherical cubic quaternion splines", () => {
+    const a = new GdQuaternion(new GdVector3(1, 0, 0), 0.3);
+    const b = new GdQuaternion(new GdVector3(0, 1, 0), 0.9);
+    const pre = new GdQuaternion(new GdVector3(0, 0, 1), 0.2);
+    const post = new GdQuaternion(new GdVector3(1, 1, 0).normalized(), 0.5);
+    expect(a.sphericalCubicInterpolate(b, pre, post, 0.0).toPrintString()).toBe("(0.149438, 0, 0, 0.988771)");
+    expect(a.sphericalCubicInterpolate(b, pre, post, 0.25).toPrintString()).toBe("(0.12721, 0.097942, -0.007061, 0.987003)");
+    expect(a.sphericalCubicInterpolate(b, pre, post, 0.5).toPrintString()).toBe("(0.07537, 0.2403, -0.00631, 0.967748)");
+    expect(a.sphericalCubicInterpolate(b, pre, post, 1.0).toPrintString()).toBe("(0, 0.434966, 0, 0.900447)");
+    expect(a.sphericalCubicInterpolateInTime(b, pre, post, 0.3, 1.0, -0.5, 1.5).toPrintString()).toBe(
+      "(0.12965, 0.132639, -0.019694, 0.982451)",
+    );
+    expect(a.sphericalCubicInterpolateInTime(b, pre, post, 0.7, 1.0, 0.0, 2.0).toPrintString()).toBe(
+      "(0.018098, 0.333678, 0.009155, 0.942469)",
+    );
+    expect(a.sphericalCubicInterpolate(b.negate(), pre.negate(), post, 0.4).toPrintString()).toBe(
+      "(0.097911, 0.181807, -0.00725, 0.978421)",
+    );
+    const q1 = gdQuaternionFromEuler(new GdVector3(0.2, 0.4, 0.6));
+    const q2 = gdQuaternionFromEuler(new GdVector3(-0.3, 0.8, 0.1));
+    const qp = gdQuaternionFromEuler(new GdVector3(0.1, -0.2, 0.5));
+    const qn = gdQuaternionFromEuler(new GdVector3(0.5, 0.2, -0.4));
+    expect(q1.sphericalCubicInterpolate(q2, qp, qn, 0.35).toPrintString()).toBe(
+      "(0.06239, 0.266168, 0.233294, 0.933185)",
+    );
+    expect(q1.sphericalCubicInterpolateInTime(q2, qp, qn, 0.6, 1.0, 0.0, 2.0).toPrintString()).toBe(
+      "(-0.049319, 0.27254, 0.198898, 0.940068)",
+    );
+  });
+});
