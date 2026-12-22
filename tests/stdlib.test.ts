@@ -117,6 +117,13 @@ import {
   gdStringSha256Text,
   gdFileMd5Text,
   gdFileSha256Text,
+  gdStringHash,
+  gdStringHexToInt,
+  gdStringBinToInt,
+  gdStringIsValidHexNumber,
+  gdStringToAsciiBuffer,
+  gdStringToUtf16Buffer,
+  gdStringToUtf32Buffer,
   gdPrintraw,
   gdPrinterr,
   gdPrints,
@@ -1375,5 +1382,52 @@ describe("P20 String.format contracts", () => {
     const single = new GdArray(["z"], "String");
     expect(gdStringFormat("{0}", single)).toBe("z");
     expect(gdStringFormat("{0}", single, "{}")).toBe("{0}");
+  });
+});
+
+describe("P21 String encoding contracts", () => {
+  it("hashes and encodes strings like Godot", () => {
+    expect(gdStringHash("")).toBe(5381);
+    expect(gdStringHash("abc")).toBe(193485963);
+    expect(gdStringHash("hello world")).toBe(894552257);
+    expect(gdStringHash("héllo 中文")).toBe(2315938545);
+    expect(gdStringHash("a")).toBe(177670);
+    expect(gdStringHash("ab")).toBe(5863208);
+    expect(gdStringHash("😀")).toBe(306085);
+    expect(gdStringToAsciiBuffer("abc")).toEqual([97, 98, 99]);
+    expect(gdStringToAsciiBuffer("héllo")).toEqual([104, 32, 108, 108, 111]);
+    expect(gdStringToAsciiBuffer("")).toEqual([]);
+    expect(gdStringToUtf16Buffer("abc")).toEqual([97, 0, 98, 0, 99, 0]);
+    expect(gdStringToUtf16Buffer("héllo")).toEqual([104, 0, 233, 0, 108, 0, 108, 0, 111, 0]);
+    expect(gdStringToUtf16Buffer("😀")).toEqual([61, 216, 0, 222]);
+    expect(gdStringToUtf16Buffer("")).toEqual([]);
+    expect(gdStringToUtf32Buffer("abc")).toEqual([97, 0, 0, 0, 98, 0, 0, 0, 99, 0, 0, 0]);
+    expect(gdStringToUtf32Buffer("héllo")).toEqual([104, 0, 0, 0, 233, 0, 0, 0, 108, 0, 0, 0, 108, 0, 0, 0, 111, 0, 0, 0]);
+    expect(gdStringToUtf32Buffer("😀")).toEqual([0, 246, 1, 0]);
+    expect(gdStringToUtf32Buffer("")).toEqual([]);
+    expect(gdStringHexToInt("ff")).toBe(255);
+    expect(gdStringHexToInt("0xFF")).toBe(255);
+    expect(gdStringHexToInt("-0x10")).toBe(-16);
+    expect(gdStringHexToInt("10")).toBe(16);
+    expect(gdStringHexToInt("aBc")).toBe(2748);
+    expect(gdStringHexToInt("-aBc")).toBe(-2748);
+    expect(gdStringHexToInt("")).toBe(0);
+    expect(gdStringHexToInt("zz")).toBe(0);
+    expect(gdStringBinToInt("1010")).toBe(10);
+    expect(gdStringBinToInt("0b101")).toBe(5);
+    expect(gdStringBinToInt("-0B11")).toBe(-3);
+    expect(gdStringBinToInt("0")).toBe(0);
+    expect(gdStringBinToInt("")).toBe(0);
+    expect(gdStringBinToInt("102")).toBe(0);
+    expect(gdStringIsValidHexNumber("ff")).toBe(true);
+    expect(gdStringIsValidHexNumber("0xff")).toBe(false);
+    expect(gdStringIsValidHexNumber("0xff", true)).toBe(true);
+    expect(gdStringIsValidHexNumber("ff", true)).toBe(false);
+    expect(gdStringIsValidHexNumber("-1a")).toBe(true);
+    expect(gdStringIsValidHexNumber("+1a")).toBe(true);
+    expect(gdStringIsValidHexNumber("")).toBe(false);
+    expect(gdStringIsValidHexNumber("gg")).toBe(false);
+    expect(gdStringIsValidHexNumber("-")).toBe(false);
+    expect(gdStringIsValidHexNumber("0Xff", true)).toBe(false);
   });
 });
