@@ -107,6 +107,14 @@ import {
   gdStringJoin,
   gdStringSplitFloats,
   gdStringToUtf8Buffer,
+  gdStringToCamelCase,
+  gdStringToPascalCase,
+  gdStringToSnakeCase,
+  gdStringToKebabCase,
+  gdStringCapitalize,
+  gdStringIsValidInt,
+  gdStringIsValidFloat,
+  gdStringToWcharBuffer,
   gdStringUriDecode,
   gdStringUriEncode,
   gdStringMd5Bytes,
@@ -1468,3 +1476,51 @@ describe("P22 vector higher method contracts", () => {
     expect(new GdVector4(2.3, -2.7, 1.2, 0.3).snappedf(0.5).toPrintString()).toBe("(2.5, -2.5, 1.0, 0.5)");
   });
 });
+
+describe("P23 String case and validator contracts", () => {
+  it("converts case like Godot", () => {
+    expect(gdStringToSnakeCase("hello world")).toBe("hello_world");
+    expect(gdStringToKebabCase("Hello World")).toBe("hello-world");
+    expect(gdStringToCamelCase("helloWorldTest")).toBe("helloWorldTest");
+    expect(gdStringToPascalCase("HTTPServer2Test")).toBe("HttpServer2Test");
+    expect(gdStringToCamelCase("XMLHttpRequest")).toBe("xmlHttpRequest");
+    expect(gdStringToSnakeCase("foo_bar-baz")).toBe("foo_bar_baz");
+    expect(gdStringToSnakeCase("  spaced  out  ")).toBe("__spaced__out__");
+    expect(gdStringToCamelCase("  spaced  out  ")).toBe("spacedOut");
+    expect(gdStringToPascalCase("  spaced  out  ")).toBe("SpacedOut");
+    expect(gdStringCapitalize("  spaced  out  ")).toBe("Spaced Out");
+    expect(gdStringSnakeCaseEmpty()).toBe("");
+  });
+
+  it("validates ints and floats and encodes wchar buffers", () => {
+    expect(gdStringIsValidInt("123")).toBe(true);
+    expect(gdStringIsValidInt("-45")).toBe(true);
+    expect(gdStringIsValidInt("+7")).toBe(true);
+    expect(gdStringIsValidInt("1.2")).toBe(false);
+    expect(gdStringIsValidInt("abc")).toBe(false);
+    expect(gdStringIsValidInt("")).toBe(false);
+    expect(gdStringIsValidInt("-")).toBe(false);
+    expect(gdStringIsValidInt("+")).toBe(false);
+    expect(gdStringIsValidInt("12a")).toBe(false);
+    expect(gdStringIsValidFloat("1.5")).toBe(true);
+    expect(gdStringIsValidFloat("-1.5e3")).toBe(true);
+    expect(gdStringIsValidFloat("1e-3")).toBe(true);
+    expect(gdStringIsValidFloat("1E+3")).toBe(true);
+    expect(gdStringIsValidFloat(".5")).toBe(true);
+    expect(gdStringIsValidFloat("5.")).toBe(true);
+    expect(gdStringIsValidFloat(".")).toBe(false);
+    expect(gdStringIsValidFloat("e3")).toBe(false);
+    expect(gdStringIsValidFloat("1e")).toBe(true);
+    expect(gdStringIsValidFloat("1.2.3")).toBe(false);
+    expect(gdStringIsValidFloat("")).toBe(false);
+    expect(gdStringIsValidFloat("1e1.5")).toBe(false);
+    expect(gdStringToWcharBuffer("abc")).toEqual([97, 0, 98, 0, 99, 0]);
+    expect(gdStringToWcharBuffer("héllo")).toEqual([104, 0, 233, 0, 108, 0, 108, 0, 111, 0]);
+    expect(gdStringToWcharBuffer("😀")).toEqual([61, 216, 0, 222]);
+    expect(gdStringToWcharBuffer("")).toEqual([]);
+  });
+});
+
+function gdStringSnakeCaseEmpty(): string {
+  return gdStringToSnakeCase("");
+}
