@@ -26,6 +26,8 @@ import {
   gdVector2FromAngle,
   gdVarToStr,
   gdStrToVar,
+  gdVarToBytes,
+  gdBytesToVar,
   gdVector3OctahedronDecode,
   gdJsonParse,
   gdJsonStringify,
@@ -1733,5 +1735,66 @@ describe("P28 variant text serialization contracts", () => {
     expect(variantToPrint(gdStrToVar(""))).toBe("<null>");
     expect(variantToPrint(gdStrToVar("[1, 2"))).toBe("<null>");
     expect(variantToPrint(gdStrToVar("42 extra"))).toBe("42");
+  });
+});
+
+describe("P29 variant binary serialization contracts", () => {
+  it("encodes primitives and typed containers to bytes", () => {
+    expect(gdVarToBytes(null, "null")).toEqual([0, 0, 0, 0]);
+    expect(gdVarToBytes(true, "bool")).toEqual([1, 0, 0, 0, 1, 0, 0, 0]);
+    expect(gdVarToBytes(false, "bool")).toEqual([1, 0, 0, 0, 0, 0, 0, 0]);
+    expect(gdVarToBytes(42, "int")).toEqual([2, 0, 0, 0, 42, 0, 0, 0]);
+    expect(gdVarToBytes(-7, "int")).toEqual([2, 0, 0, 0, 249, 255, 255, 255]);
+    expect(gdVarToBytes(3000000000, "int")).toEqual([2, 0, 1, 0, 0, 94, 208, 178, 0, 0, 0, 0]);
+    expect(gdVarToBytes(-3000000000, "int")).toEqual([2, 0, 1, 0, 0, 162, 47, 77, 255, 255, 255, 255]);
+    expect(gdVarToBytes(0.1, "float")).toEqual([3, 0, 1, 0, 154, 153, 153, 153, 153, 153, 185, 63]);
+    expect(gdVarToBytes(3.0, "float")).toEqual([3, 0, 0, 0, 0, 0, 64, 64]);
+    expect(gdVarToBytes(1.5, "float")).toEqual([3, 0, 0, 0, 0, 0, 192, 63]);
+    expect(gdVarToBytes("hé", "String")).toEqual([4, 0, 0, 0, 3, 0, 0, 0, 104, 195, 169, 0]);
+    expect(gdVarToBytes("", "String")).toEqual([4, 0, 0, 0, 0, 0, 0, 0]);
+    expect(gdVarToBytes("abcd", "String")).toEqual([4, 0, 0, 0, 4, 0, 0, 0, 97, 98, 99, 100]);
+    const ai = new GdArray([1, 2], "int");
+    expect(gdVarToBytes(ai, "array:int")).toEqual([
+      28, 0, 1, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0,
+    ]);
+    const af = new GdArray([1.5, 0.1], "float");
+    expect(gdVarToBytes(af, "array:float")).toEqual([
+      28, 0, 1, 0, 3, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 192, 63, 3, 0, 1, 0, 154, 153,
+      153, 153, 153, 153, 185, 63,
+    ]);
+    const ab = new GdArray([true, false], "bool");
+    expect(gdVarToBytes(ab, "array:bool")).toEqual([
+      28, 0, 1, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    const di = new GdDict([["a", 1], ["bb", 2]], "int");
+    expect(gdVarToBytes(di, "dict:String:int")).toEqual([
+      27, 0, 5, 0, 4, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0, 97, 0, 0,
+      0, 2, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 98, 98, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0,
+    ]);
+  });
+
+  it("decodes bytes back to variant values", () => {
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(42, "int"))))).toBe("42");
+    expect(variantTypeCode(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(42, "int"))))).toBe(2);
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(0.1, "float"))))).toBe("0.1");
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(3000000000, "int"))))).toBe("3000000000");
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray(gdVarToBytes("hé", "String"))))).toBe("hé");
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(null, "null"))))).toBe("<null>");
+    expect(variantTypeCode(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(null, "null"))))).toBe(0);
+    const ai = new GdArray([1, 2], "int");
+    const decodedArray = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(ai, "array:int")));
+    expect(variantToPrint(decodedArray)).toBe("[1, 2]");
+    expect(variantTypeCode(decodedArray)).toBe(28);
+    const di = new GdDict([["a", 1], ["bb", 2]], "int");
+    const decodedDict = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(di, "dict:String:int")));
+    expect(variantToPrint(decodedDict)).toBe('{ "a": 1, "bb": 2 }');
+    expect(variantTypeCode(decodedDict)).toBe(27);
+    const dn = new GdDict([[1, "one"], [10, "ten"]], "String");
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(dn, "dict:int:String"))))).toBe(
+      '{ 1: "one", 10: "ten" }',
+    );
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray([1, 2])))).toBe("<null>");
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray()))).toBe("<null>");
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray([3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])))).toBe("0.0");
   });
 });

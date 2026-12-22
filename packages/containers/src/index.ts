@@ -1,4 +1,4 @@
-import { gdFormatBool, gdFormatFloat, gdFormatInt, gdFormatNull, gdIntAdd, gdRandi, gdStringReplace, type Host } from "@gds2js/runtime";
+import { gdFormatBool, gdFormatFloat, gdFormatInt, gdFormatNull, gdIntAdd, gdRandi, gdStringReplace, gdStringToUtf8Buffer, type Host } from "@gds2js/runtime";
 import { GdColor, GdVector2, GdVector3, GdVector4 } from "./math.ts";
 
 export type GdKey = number | string;
@@ -1301,6 +1301,431 @@ class GdVarParser {
 
 export function gdStrToVar(text: string): Variant {
   return new GdVarParser(text).parse();
+}
+
+function gdWriteU32(bytes: number[], value: number): void {
+  bytes.push(value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff);
+}
+
+function gdReadU32(bytes: readonly number[], offset: number): number | undefined {
+  if (offset + 4 > bytes.length) {
+    return undefined;
+  }
+  return (
+    ((bytes[offset] ?? 0) |
+      ((bytes[offset + 1] ?? 0) << 8) |
+      ((bytes[offset + 2] ?? 0) << 16) |
+      ((bytes[offset + 3] ?? 0) << 24)) >>>
+    0
+  );
+}
+
+function gdDoubleToBytes(value: number): number[] {
+  if (Number.isNaN(value)) {
+    return [0, 0, 0, 0, 0, 0, 0xf8, 0x7f];
+  }
+  const negative = value < 0 || Object.is(value, -0);
+  const signBit = negative ? 0x80000000 : 0;
+  const abs = negative ? -value : value;
+  if (abs === Number.POSITIVE_INFINITY) {
+    const high = signBit | 0x7ff00000;
+    return [0, 0, 0, 0, high & 0xff, (high >>> 8) & 0xff, (high >>> 16) & 0xff, (high >>> 24) & 0xff];
+  }
+  if (abs === 0) {
+    const high = signBit;
+    return [0, 0, 0, 0, high & 0xff, (high >>> 8) & 0xff, (high >>> 16) & 0xff, (high >>> 24) & 0xff];
+  }
+  let exponent = Math.floor(Math.log2(abs));
+  let scaled = abs / Math.pow(2, exponent);
+  if (scaled >= 2) {
+    exponent += 1;
+    scaled = abs / Math.pow(2, exponent);
+  } else if (scaled < 1) {
+    exponent -= 1;
+    scaled = abs / Math.pow(2, exponent);
+  }
+  let biased: number;
+  let fraction: number;
+  if (exponent < -1022) {
+    biased = 0;
+    const subnormal = abs / Math.pow(2, -1074);
+    fraction = Math.floor(subnormal);
+  } else {
+    biased = exponent + 1023;
+    fraction = Math.floor((scaled - 1) * 4503599627370496);
+  }
+  const low = fraction % 4294967296;
+  const high = signBit | (biased << 20) | Math.floor(fraction / 4294967296);
+  return [
+    low & 0xff,
+    (low >>> 8) & 0xff,
+    (low >>> 16) & 0xff,
+    (low >>> 24) & 0xff,
+    high & 0xff,
+    (high >>> 8) & 0xff,
+    (high >>> 16) & 0xff,
+    (high >>> 24) & 0xff,
+  ];
+}
+
+function gdDoubleFromBytes(bytes: readonly number[], offset: number): number | undefined {
+  const low = gdReadU32(bytes, offset);
+  const high = gdReadU32(bytes, offset + 4);
+  if (low === undefined || high === undefined) {
+    return undefined;
+  }
+  const negative = (high >>> 31) === 1;
+  const exponent = (high >>> 20) & 0x7ff;
+  const fraction = (high & 0xfffff) * 4294967296 + low;
+  let value: number;
+  if (exponent === 0x7ff) {
+    value = fraction === 0 ? Number.POSITIVE_INFINITY : Number.NaN;
+  } else if (exponent === 0) {
+    value = fraction * Math.pow(2, -1074);
+  } else {
+    value = (1 + fraction / 4503599627370496) * Math.pow(2, exponent - 1023);
+  }
+  return negative ? -value : value;
+}
+
+function gdFloat32FromBytes(bytes: readonly number[], offset: number): number | undefined {
+  if (offset + 4 > bytes.length) {
+    return undefined;
+  }
+  const b0 = bytes[offset] ?? 0;
+  const b1 = bytes[offset + 1] ?? 0;
+  const b2 = bytes[offset + 2] ?? 0;
+  const b3 = bytes[offset + 3] ?? 0;
+  const negative = (b3 & 0x80) !== 0;
+  const exponent = ((b3 & 0x7f) << 1) | (b2 >>> 7);
+  const fraction = ((b2 & 0x7f) << 16) | (b1 << 8) | b0;
+  let value: number;
+  if (exponent === 0xff) {
+    value = fraction === 0 ? Number.POSITIVE_INFINITY : Number.NaN;
+  } else if (exponent === 0) {
+    value = fraction * Math.pow(2, -149);
+  } else {
+    value = (1 + fraction / 8388608) * Math.pow(2, exponent - 127);
+  }
+  return negative ? -value : value;
+}
+
+function gdUtf8DecodeBytes(bytes: readonly number[]): string {
+  let result = "";
+  let index = 0;
+  while (index < bytes.length) {
+    const first = bytes[index] ?? 0;
+    if (first < 0x80) {
+      result += String.fromCharCode(first);
+      index += 1;
+    } else if ((first & 0xe0) === 0xc0) {
+      const second = bytes[index + 1] ?? 0;
+      result += String.fromCharCode(((first & 0x1f) << 6) | (second & 0x3f));
+      index += 2;
+    } else if ((first & 0xf0) === 0xe0) {
+      const second = bytes[index + 1] ?? 0;
+      const third = bytes[index + 2] ?? 0;
+      result += String.fromCharCode(((first & 0x0f) << 12) | ((second & 0x3f) << 6) | (third & 0x3f));
+      index += 3;
+    } else {
+      const second = bytes[index + 1] ?? 0;
+      const third = bytes[index + 2] ?? 0;
+      const fourth = bytes[index + 3] ?? 0;
+      const point = ((first & 0x07) << 18) | ((second & 0x3f) << 12) | ((third & 0x3f) << 6) | (fourth & 0x3f);
+      const adjusted = point - 0x10000;
+      result += String.fromCharCode(0xd800 + (adjusted >> 10), 0xdc00 + (adjusted & 0x3ff));
+      index += 4;
+    }
+  }
+  return result;
+}
+
+function gdBinaryTypeCode(kind: string): number {
+  if (kind === "bool") return 1;
+  if (kind === "int") return 2;
+  if (kind === "float") return 3;
+  if (kind === "String") return 4;
+  return 0;
+}
+
+function gdBinaryWriteString(bytes: number[], value: string): void {
+  const data = gdStringToUtf8Buffer(value);
+  gdWriteU32(bytes, data.length);
+  for (const byte of data) {
+    bytes.push(byte);
+  }
+  const pad = (4 - (data.length % 4)) % 4;
+  for (let index = 0; index < pad; index += 1) {
+    bytes.push(0);
+  }
+}
+
+function gdBinaryEncodeVariant(value: GdElement, kindSpec: string, bytes: number[]): void {
+  if (kindSpec === "int") {
+    const intValue = value as number;
+    const wide = intValue > 2147483647 || intValue < -2147483648;
+    gdWriteU32(bytes, wide ? 0x00010002 : 2);
+    if (wide) {
+      const low = intValue >>> 0;
+      const high = Math.floor(intValue / 4294967296) >>> 0;
+      gdWriteU32(bytes, low);
+      gdWriteU32(bytes, high);
+    } else {
+      gdWriteU32(bytes, intValue >>> 0);
+    }
+    return;
+  }
+  if (kindSpec === "float") {
+    const floatValue = value as number;
+    const rounded = Math.fround(floatValue);
+    if (rounded !== floatValue) {
+      gdWriteU32(bytes, 0x00010003);
+      for (const byte of gdDoubleToBytes(floatValue)) bytes.push(byte);
+    } else {
+      gdWriteU32(bytes, 3);
+      for (const byte of gdFloat32ToBytes(floatValue)) bytes.push(byte);
+    }
+    return;
+  }
+  if (kindSpec === "String") {
+    gdWriteU32(bytes, 4);
+    gdBinaryWriteString(bytes, value as string);
+    return;
+  }
+  if (kindSpec === "bool") {
+    gdWriteU32(bytes, 1);
+    gdWriteU32(bytes, value ? 1 : 0);
+    return;
+  }
+  if (kindSpec === "null") {
+    gdWriteU32(bytes, 0);
+    return;
+  }
+  if (kindSpec === "Variant") {
+    if (value !== null && typeof value === "object" && "kind" in value) {
+      const variant = value;
+      if (variant.kind === "int") gdBinaryEncodeVariant(variant.value, "int", bytes);
+      else if (variant.kind === "float") gdBinaryEncodeVariant(variant.value, "float", bytes);
+      else if (variant.kind === "string") gdBinaryEncodeVariant(variant.value, "String", bytes);
+      else if (variant.kind === "bool") gdBinaryEncodeVariant(variant.value, "bool", bytes);
+      else if (variant.kind === "null") gdWriteU32(bytes, 0);
+      else if (variant.kind === "array") gdBinaryEncodeVariant(variant.value, "array:Variant", bytes);
+      else if (variant.kind === "dict") gdBinaryEncodeVariant(variant.value, "dict:Variant:Variant", bytes);
+      else throw new RangeError("var_to_bytes cannot encode this Variant");
+      return;
+    }
+    if (typeof value === "string") {
+      gdBinaryEncodeVariant(value, "String", bytes);
+      return;
+    }
+    if (typeof value === "number") {
+      gdBinaryEncodeVariant(value, "int", bytes);
+      return;
+    }
+    if (typeof value === "boolean") {
+      gdBinaryEncodeVariant(value, "bool", bytes);
+      return;
+    }
+    gdWriteU32(bytes, 0);
+    return;
+  }
+  if (kindSpec.startsWith("array:")) {
+    const elementKind = kindSpec.slice(6);
+    const array = value as GdArray;
+    const typeCode = gdBinaryTypeCode(elementKind);
+    const typed = typeCode !== 0;
+    gdWriteU32(bytes, typed ? 28 | 0x10000 : 28);
+    if (typed) gdWriteU32(bytes, typeCode);
+    const items = array.values();
+    gdWriteU32(bytes, items.length);
+    for (const item of items) {
+      gdBinaryEncodeVariant(item, elementKind, bytes);
+    }
+    return;
+  }
+  if (kindSpec.startsWith("dict:")) {
+    const pieces = kindSpec.split(":");
+    const keyKind = pieces[1] ?? "Variant";
+    const valueKind = pieces[2] ?? "Variant";
+    const keyCode = gdBinaryTypeCode(keyKind);
+    const valueCode = gdBinaryTypeCode(valueKind);
+    let header = 27;
+    if (keyCode !== 0) header |= 0x10000;
+    if (valueCode !== 0) header |= 0x40000;
+    gdWriteU32(bytes, header);
+    if (keyCode !== 0) gdWriteU32(bytes, keyCode);
+    if (valueCode !== 0) gdWriteU32(bytes, valueCode);
+    const dict = value as GdDict;
+    const keys = dict.keys();
+    gdWriteU32(bytes, keys.length);
+    for (const key of keys) {
+      if (keyKind === "String") gdBinaryEncodeVariant(String(key), "String", bytes);
+      else if (keyKind === "int") gdBinaryEncodeVariant(Number(key), "int", bytes);
+      else gdBinaryEncodeVariant(key, "Variant", bytes);
+      const item = dict.get(key);
+      if (valueKind === "Variant") gdBinaryEncodeVariant(item, "Variant", bytes);
+      else gdBinaryEncodeVariant(item, valueKind, bytes);
+    }
+    return;
+  }
+  throw new RangeError("var_to_bytes cannot encode this value");
+}
+
+export function gdVarToBytes(value: GdElement, kindSpec: string): number[] {
+  const bytes: number[] = [];
+  gdBinaryEncodeVariant(value, kindSpec, bytes);
+  return bytes;
+}
+
+class GdVarBinaryReader {
+  private readonly bytes: readonly number[];
+  private position = 0;
+
+  constructor(bytes: readonly number[]) {
+    this.bytes = bytes;
+  }
+
+  get offset(): number {
+    return this.position;
+  }
+
+  readU32(): number | undefined {
+    const value = gdReadU32(this.bytes, this.position);
+    if (value === undefined) return undefined;
+    this.position += 4;
+    return value;
+  }
+
+  readBytes(count: number): number[] | undefined {
+    if (count < 0 || this.position + count > this.bytes.length) return undefined;
+    const slice = this.bytes.slice(this.position, this.position + count);
+    this.position += count;
+    return slice;
+  }
+
+  readString(): string | undefined {
+    const length = this.readU32();
+    if (length === undefined) return undefined;
+    const data = this.readBytes(length);
+    if (data === undefined) return undefined;
+    const pad = (4 - (length % 4)) % 4;
+    const padding = this.readBytes(pad);
+    if (padding === undefined) return undefined;
+    return gdUtf8DecodeBytes(data);
+  }
+
+  readContainerType(kind: number): string | number | undefined {
+    if (kind === 0) return 0;
+    if (kind === 1) {
+      return this.readU32();
+    }
+    if (kind === 2 || kind === 3) {
+      const text = this.readString();
+      return text === undefined ? undefined : text;
+    }
+    return undefined;
+  }
+
+  decode(): Variant | undefined {
+    const header = this.readU32();
+    if (header === undefined) return undefined;
+    const type = header & 0xff;
+    if (type === 0) {
+      return { kind: "null" };
+    }
+    if (type === 1) {
+      const value = this.readU32();
+      if (value === undefined) return undefined;
+      return { kind: "bool", value: value !== 0 };
+    }
+    if (type === 2) {
+      if ((header & 0x10000) !== 0) {
+        const low = this.readU32();
+        const high = this.readU32();
+        if (low === undefined || high === undefined) return undefined;
+        let value: number;
+        if (high >= 0x80000000) {
+          value = (high - 4294967296) * 4294967296 + low;
+        } else {
+          value = high * 4294967296 + low;
+        }
+        if (!Number.isSafeInteger(value)) {
+          throw new RangeError("bytes_to_var integer is outside the safe integer range");
+        }
+        return { kind: "int", value };
+      }
+      const value = this.readU32();
+      if (value === undefined) return undefined;
+      return { kind: "int", value: value >= 0x80000000 ? value - 4294967296 : value };
+    }
+    if (type === 3) {
+      if ((header & 0x10000) !== 0) {
+        const value = gdDoubleFromBytes(this.bytes, this.position);
+        if (value === undefined) return undefined;
+        this.position += 8;
+        return { kind: "float", value };
+      }
+      const value = gdFloat32FromBytes(this.bytes, this.position);
+      if (value === undefined) return undefined;
+      this.position += 4;
+      return { kind: "float", value };
+    }
+    if (type === 4) {
+      const text = this.readString();
+      if (text === undefined) return undefined;
+      return { kind: "string", value: text };
+    }
+    if (type === 28) {
+      const kindBits = (header >>> 16) & 3;
+      const elementType = this.readContainerType(kindBits);
+      if (elementType === undefined) return undefined;
+      if (typeof elementType !== "number") return undefined;
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: Variant[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const item = this.decode();
+        if (item === undefined) return undefined;
+        items.push(item);
+      }
+      return { kind: "array", value: new GdArray(items, "Variant") };
+    }
+    if (type === 27) {
+      const keyKindBits = (header >>> 16) & 3;
+      const valueKindBits = (header >>> 18) & 3;
+      const keyType = this.readContainerType(keyKindBits);
+      if (keyType === undefined) return undefined;
+      if (typeof keyType !== "number") return undefined;
+      const valueType = this.readContainerType(valueKindBits);
+      if (valueType === undefined) return undefined;
+      if (typeof valueType !== "number") return undefined;
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const entries: [GdKey, Variant][] = [];
+      for (let index = 0; index < count; index += 1) {
+        const key = this.decode();
+        if (key === undefined) return undefined;
+        let parsedKey: GdKey;
+        if (key.kind === "string") parsedKey = key.value;
+        else if (key.kind === "int") parsedKey = key.value;
+        else return undefined;
+        const value = this.decode();
+        if (value === undefined) return undefined;
+        entries.push([parsedKey, value]);
+      }
+      return { kind: "dict", value: new GdDict(entries, "Variant") };
+    }
+    return undefined;
+  }
+}
+
+export function gdBytesToVar(data: GdPackedByteArray): Variant {
+  const reader = new GdVarBinaryReader(data.values());
+  const value = reader.decode();
+  if (value === undefined) {
+    return { kind: "null" };
+  }
+  return value;
 }
 
 export class GdPackedByteArray {
