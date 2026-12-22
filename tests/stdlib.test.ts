@@ -108,6 +108,14 @@ import {
   gdStringToUtf8Buffer,
   gdStringUriDecode,
   gdStringUriEncode,
+  gdStringMd5Bytes,
+  gdStringMd5Text,
+  gdStringSha1Bytes,
+  gdStringSha1Text,
+  gdStringSha256Bytes,
+  gdStringSha256Text,
+  gdFileMd5Text,
+  gdFileSha256Text,
   gdPrintraw,
   gdPrinterr,
   gdPrints,
@@ -1298,5 +1306,43 @@ describe("P18 packed math array contracts", () => {
     const el = colors.get(0);
     el.r = 0;
     expect(colors.get(0).toPrintString()).toBe("(0.5, 0.1, 0.0, 1.0)");
+  });
+});
+
+describe("P19 hash contracts", () => {
+  it("computes MD5, SHA1 and SHA256 like Godot", () => {
+    expect(gdStringMd5Text("")).toBe("d41d8cd98f00b204e9800998ecf8427e");
+    expect(gdStringMd5Text("abc")).toBe("900150983cd24fb0d6963f7d28e17f72");
+    expect(gdStringMd5Text("hello world")).toBe("5eb63bbbe01eeed093cb22bb8f5acdc3");
+    expect(gdStringMd5Text("héllo 中文")).toBe("62d47f4fce7b559706ce968eff013965");
+    expect(gdStringMd5Bytes("abc")).toEqual([144, 1, 80, 152, 60, 210, 79, 176, 214, 150, 63, 125, 40, 225, 127, 114]);
+    expect(gdStringSha1Text("")).toBe("da39a3ee5e6b4b0d3255bfef95601890afd80709");
+    expect(gdStringSha1Text("abc")).toBe("a9993e364706816aba3e25717850c26c9cd0d89d");
+    expect(gdStringSha1Bytes("abc")).toEqual([169, 153, 62, 54, 71, 6, 129, 106, 186, 62, 37, 113, 120, 80, 194, 108, 156, 208, 216, 157]);
+    expect(gdStringSha256Text("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    expect(gdStringSha256Text("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    expect(gdStringSha256Bytes("abc")).toEqual([
+      186, 120, 22, 191, 143, 1, 207, 234, 65, 65, 64, 222, 93, 174, 34, 35, 176, 3, 97, 163, 150, 23, 122, 156, 180, 16, 255, 97, 242, 0,
+      21, 173,
+    ]);
+    const long = "0123456789".repeat(13);
+    expect(gdStringMd5Text(long)).toBe("a328d4ed33e094acb4f9835d4719c34c");
+    expect(gdStringSha1Text(long)).toBe("032a5a330784f785f551d399c6d72e3f5104d7de");
+    expect(gdStringSha256Text(long)).toBe("426f26da928927a3520b61ade620dc7c69ed4d315425929fa04d9a993a22a0f3");
+  });
+
+  it("hashes host files through the filesystem port", () => {
+    const host = createMemoryHost({
+      files: {
+        "res://a.txt": "hello world",
+        "res://empty.txt": "",
+        "res://utf.txt": "héllo 中文\n",
+      },
+    });
+    expect(gdFileMd5Text(host, "res://a.txt")).toBe("5eb63bbbe01eeed093cb22bb8f5acdc3");
+    expect(gdFileMd5Text(host, "res://empty.txt")).toBe("d41d8cd98f00b204e9800998ecf8427e");
+    expect(gdFileSha256Text(host, "res://a.txt")).toBe("b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
+    expect(gdFileSha256Text(host, "res://utf.txt")).toBe(gdStringSha256Text("héllo 中文\n"));
+    expect(gdFileMd5Text(host, "res://missing.txt")).toBe("");
   });
 });
