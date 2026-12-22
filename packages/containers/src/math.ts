@@ -61,6 +61,119 @@ function gdFloatLerp(from: number, to: number, weight: number): number {
   return Math.fround(from + scaled);
 }
 
+function gdFloatCubicInterpolate(from: number, to: number, pre: number, post: number, weight: number): number {
+  const w = Math.fround(weight);
+  const w2 = Math.fround(w * w);
+  const w3 = Math.fround(w2 * w);
+  const term0 = Math.fround(from * 2);
+  const term1 = Math.fround(Math.fround(-pre + to) * w);
+  const coefficient2 = Math.fround(
+    Math.fround(Math.fround(Math.fround(2 * pre) - Math.fround(5 * from)) + Math.fround(4 * to)) - post,
+  );
+  const term2 = Math.fround(coefficient2 * w2);
+  const coefficient3 = Math.fround(
+    Math.fround(Math.fround(-pre + Math.fround(3 * from)) - Math.fround(3 * to)) + post,
+  );
+  const term3 = Math.fround(coefficient3 * w3);
+  const sum = Math.fround(Math.fround(Math.fround(term0 + term1) + term2) + term3);
+  return Math.fround(0.5 * sum);
+}
+
+function gdFloatCubicInterpolateInTime(
+  from: number,
+  to: number,
+  pre: number,
+  post: number,
+  weight: number,
+  toTime: number,
+  preTime: number,
+  postTime: number,
+): number {
+  const w = Math.fround(weight);
+  const t = gdFloatLerp(0, toTime, w);
+  const a1 = gdFloatLerp(
+    pre,
+    from,
+    preTime === 0 ? 0 : Math.fround(Math.fround(t - preTime) / -preTime),
+  );
+  const a2 = gdFloatLerp(from, to, toTime === 0 ? 0.5 : Math.fround(t / toTime));
+  const a3 = gdFloatLerp(
+    to,
+    post,
+    Math.fround(postTime - toTime) === 0
+      ? 1
+      : Math.fround(Math.fround(t - toTime) / Math.fround(postTime - toTime)),
+  );
+  const b1 = gdFloatLerp(
+    a1,
+    a2,
+    Math.fround(toTime - preTime) === 0
+      ? 0
+      : Math.fround(Math.fround(t - preTime) / Math.fround(toTime - preTime)),
+  );
+  const b2 = gdFloatLerp(a2, a3, postTime === 0 ? 1 : Math.fround(t / postTime));
+  return gdFloatLerp(b1, b2, toTime === 0 ? 0.5 : Math.fround(t / toTime));
+}
+
+function gdFloatBezierInterpolate(start: number, control1: number, control2: number, end: number, t: number): number {
+  const time = Math.fround(t);
+  const omt = Math.fround(1 - time);
+  const omt2 = Math.fround(omt * omt);
+  const omt3 = Math.fround(omt2 * omt);
+  const t2 = Math.fround(time * time);
+  const t3 = Math.fround(t2 * time);
+  const termA = Math.fround(start * omt3);
+  const termB = Math.fround(Math.fround(Math.fround(control1 * omt2) * time) * 3);
+  const termC = Math.fround(Math.fround(Math.fround(control2 * omt) * t2) * 3);
+  const termD = Math.fround(end * t3);
+  return Math.fround(Math.fround(Math.fround(termA + termB) + termC) + termD);
+}
+
+function gdFloatBezierDerivative(start: number, control1: number, control2: number, end: number, t: number): number {
+  const time = Math.fround(t);
+  const omt = Math.fround(1 - time);
+  const omt2 = Math.fround(omt * omt);
+  const t2 = Math.fround(time * time);
+  const termA = Math.fround(Math.fround(Math.fround(control1 - start) * 3) * omt2);
+  const termB = Math.fround(Math.fround(Math.fround(Math.fround(control2 - control1) * 6) * omt) * time);
+  const termC = Math.fround(Math.fround(Math.fround(end - control2) * 3) * t2);
+  return Math.fround(Math.fround(termA + termB) + termC);
+}
+
+export function gdVector2FromAngle(angle: number): GdVector2 {
+  const a = Math.fround(angle);
+  return new GdVector2(Math.cos(a), Math.sin(a));
+}
+
+function gdVec3RotatedBasis(value: GdVector3, axis: GdVector3, angle: number): GdVector3 {
+  const a = Math.fround(angle);
+  const axisSqX = Math.fround(axis.x * axis.x);
+  const axisSqY = Math.fround(axis.y * axis.y);
+  const axisSqZ = Math.fround(axis.z * axis.z);
+  const cosine = Math.fround(Math.cos(a));
+  const sine = Math.fround(Math.sin(a));
+  const t = Math.fround(1 - cosine);
+  const r00 = Math.fround(axisSqX + Math.fround(cosine * Math.fround(1 - axisSqX)));
+  const r11 = Math.fround(axisSqY + Math.fround(cosine * Math.fround(1 - axisSqY)));
+  const r22 = Math.fround(axisSqZ + Math.fround(cosine * Math.fround(1 - axisSqZ)));
+  let xyzt = Math.fround(Math.fround(axis.x * axis.y) * t);
+  let zyxs = Math.fround(axis.z * sine);
+  const r01 = Math.fround(xyzt - zyxs);
+  const r10 = Math.fround(xyzt + zyxs);
+  xyzt = Math.fround(Math.fround(axis.x * axis.z) * t);
+  zyxs = Math.fround(axis.y * sine);
+  const r02 = Math.fround(xyzt + zyxs);
+  const r20 = Math.fround(xyzt - zyxs);
+  xyzt = Math.fround(Math.fround(axis.y * axis.z) * t);
+  zyxs = Math.fround(axis.x * sine);
+  const r12 = Math.fround(xyzt - zyxs);
+  const r21 = Math.fround(xyzt + zyxs);
+  const row0 = new GdVector3(r00, r01, r02);
+  const row1 = new GdVector3(r10, r11, r12);
+  const row2 = new GdVector3(r20, r21, r22);
+  return new GdVector3(gdVec3Dot(row0, value), gdVec3Dot(row1, value), gdVec3Dot(row2, value));
+}
+
 export interface GdVectorLike {
   readonly x: number;
   readonly y: number;
@@ -319,6 +432,62 @@ export class GdVector2 {
 
   posmodv(modv: GdVector2): GdVector2 {
     return new GdVector2(gdFposmodF32(this.x, modv.x), gdFposmodF32(this.y, modv.y));
+  }
+
+  slerp(to: GdVector2, weight: number): GdVector2 {
+    const w = Math.fround(weight);
+    const startLengthSq = this.lengthSquared();
+    const endLengthSq = to.lengthSquared();
+    if (startLengthSq === 0 || endLengthSq === 0) {
+      return this.lerp(to, w);
+    }
+    const startLength = Math.fround(Math.sqrt(startLengthSq));
+    const resultLength = gdFloatLerp(startLength, Math.fround(Math.sqrt(endLengthSq)), w);
+    const angle = this.angleTo(to);
+    return this.rotated(Math.fround(angle * w)).scale(Math.fround(resultLength / startLength));
+  }
+
+  cubicInterpolate(to: GdVector2, pre: GdVector2, post: GdVector2, weight: number): GdVector2 {
+    const w = Math.fround(weight);
+    return new GdVector2(
+      gdFloatCubicInterpolate(this.x, to.x, pre.x, post.x, w),
+      gdFloatCubicInterpolate(this.y, to.y, pre.y, post.y, w),
+    );
+  }
+
+  cubicInterpolateInTime(
+    to: GdVector2,
+    pre: GdVector2,
+    post: GdVector2,
+    weight: number,
+    toTime: number,
+    preTime: number,
+    postTime: number,
+  ): GdVector2 {
+    const w = Math.fround(weight);
+    const tt = Math.fround(toTime);
+    const pt = Math.fround(preTime);
+    const qt = Math.fround(postTime);
+    return new GdVector2(
+      gdFloatCubicInterpolateInTime(this.x, to.x, pre.x, post.x, w, tt, pt, qt),
+      gdFloatCubicInterpolateInTime(this.y, to.y, pre.y, post.y, w, tt, pt, qt),
+    );
+  }
+
+  bezierInterpolate(control1: GdVector2, control2: GdVector2, end: GdVector2, t: number): GdVector2 {
+    const time = Math.fround(t);
+    return new GdVector2(
+      gdFloatBezierInterpolate(this.x, control1.x, control2.x, end.x, time),
+      gdFloatBezierInterpolate(this.y, control1.y, control2.y, end.y, time),
+    );
+  }
+
+  bezierDerivative(control1: GdVector2, control2: GdVector2, end: GdVector2, t: number): GdVector2 {
+    const time = Math.fround(t);
+    return new GdVector2(
+      gdFloatBezierDerivative(this.x, control1.x, control2.x, end.x, time),
+      gdFloatBezierDerivative(this.y, control1.y, control2.y, end.y, time),
+    );
   }
 
   lessThan(other: GdVector2): boolean {
@@ -763,6 +932,76 @@ export class GdVector3 {
 
   posmodv(modv: GdVector3): GdVector3 {
     return new GdVector3(gdFposmodF32(this.x, modv.x), gdFposmodF32(this.y, modv.y), gdFposmodF32(this.z, modv.z));
+  }
+
+  slerp(to: GdVector3, weight: number): GdVector3 {
+    const w = Math.fround(weight);
+    const startLengthSq = this.lengthSquared();
+    const endLengthSq = to.lengthSquared();
+    if (startLengthSq === 0 || endLengthSq === 0) {
+      return this.lerp(to, w);
+    }
+    const axis = this.cross(to);
+    const axisLengthSq = axis.lengthSquared();
+    if (axisLengthSq === 0) {
+      return this.lerp(to, w);
+    }
+    const normalizedAxis = axis.divScalar(Math.fround(Math.sqrt(axisLengthSq)));
+    const startLength = Math.fround(Math.sqrt(startLengthSq));
+    const resultLength = gdFloatLerp(startLength, Math.fround(Math.sqrt(endLengthSq)), w);
+    const angle = this.angleTo(to);
+    return gdVec3RotatedBasis(this, normalizedAxis, Math.fround(angle * w)).scale(Math.fround(resultLength / startLength));
+  }
+
+  rotated(axis: GdVector3, angle: number): GdVector3 {
+    return gdVec3RotatedBasis(this, axis, angle);
+  }
+
+  cubicInterpolate(to: GdVector3, pre: GdVector3, post: GdVector3, weight: number): GdVector3 {
+    const w = Math.fround(weight);
+    return new GdVector3(
+      gdFloatCubicInterpolate(this.x, to.x, pre.x, post.x, w),
+      gdFloatCubicInterpolate(this.y, to.y, pre.y, post.y, w),
+      gdFloatCubicInterpolate(this.z, to.z, pre.z, post.z, w),
+    );
+  }
+
+  cubicInterpolateInTime(
+    to: GdVector3,
+    pre: GdVector3,
+    post: GdVector3,
+    weight: number,
+    toTime: number,
+    preTime: number,
+    postTime: number,
+  ): GdVector3 {
+    const w = Math.fround(weight);
+    const tt = Math.fround(toTime);
+    const pt = Math.fround(preTime);
+    const qt = Math.fround(postTime);
+    return new GdVector3(
+      gdFloatCubicInterpolateInTime(this.x, to.x, pre.x, post.x, w, tt, pt, qt),
+      gdFloatCubicInterpolateInTime(this.y, to.y, pre.y, post.y, w, tt, pt, qt),
+      gdFloatCubicInterpolateInTime(this.z, to.z, pre.z, post.z, w, tt, pt, qt),
+    );
+  }
+
+  bezierInterpolate(control1: GdVector3, control2: GdVector3, end: GdVector3, t: number): GdVector3 {
+    const time = Math.fround(t);
+    return new GdVector3(
+      gdFloatBezierInterpolate(this.x, control1.x, control2.x, end.x, time),
+      gdFloatBezierInterpolate(this.y, control1.y, control2.y, end.y, time),
+      gdFloatBezierInterpolate(this.z, control1.z, control2.z, end.z, time),
+    );
+  }
+
+  bezierDerivative(control1: GdVector3, control2: GdVector3, end: GdVector3, t: number): GdVector3 {
+    const time = Math.fround(t);
+    return new GdVector3(
+      gdFloatBezierDerivative(this.x, control1.x, control2.x, end.x, time),
+      gdFloatBezierDerivative(this.y, control1.y, control2.y, end.y, time),
+      gdFloatBezierDerivative(this.z, control1.z, control2.z, end.z, time),
+    );
   }
 
   lessThan(other: GdVector3): boolean {
@@ -1277,6 +1516,37 @@ export class GdVector4 {
       gdFposmodF32(this.y, modv.y),
       gdFposmodF32(this.z, modv.z),
       gdFposmodF32(this.w, modv.w),
+    );
+  }
+
+  cubicInterpolate(to: GdVector4, pre: GdVector4, post: GdVector4, weight: number): GdVector4 {
+    const w = Math.fround(weight);
+    return new GdVector4(
+      gdFloatCubicInterpolate(this.x, to.x, pre.x, post.x, w),
+      gdFloatCubicInterpolate(this.y, to.y, pre.y, post.y, w),
+      gdFloatCubicInterpolate(this.z, to.z, pre.z, post.z, w),
+      gdFloatCubicInterpolate(this.w, to.w, pre.w, post.w, w),
+    );
+  }
+
+  cubicInterpolateInTime(
+    to: GdVector4,
+    pre: GdVector4,
+    post: GdVector4,
+    weight: number,
+    toTime: number,
+    preTime: number,
+    postTime: number,
+  ): GdVector4 {
+    const w = Math.fround(weight);
+    const tt = Math.fround(toTime);
+    const pt = Math.fround(preTime);
+    const qt = Math.fround(postTime);
+    return new GdVector4(
+      gdFloatCubicInterpolateInTime(this.x, to.x, pre.x, post.x, w, tt, pt, qt),
+      gdFloatCubicInterpolateInTime(this.y, to.y, pre.y, post.y, w, tt, pt, qt),
+      gdFloatCubicInterpolateInTime(this.z, to.z, pre.z, post.z, w, tt, pt, qt),
+      gdFloatCubicInterpolateInTime(this.w, to.w, pre.w, post.w, w, tt, pt, qt),
     );
   }
 

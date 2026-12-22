@@ -23,6 +23,7 @@ import {
   GdPlane,
   GdQuaternion,
   gdQuaternionFromEuler,
+  gdVector2FromAngle,
   gdJsonParse,
   gdJsonStringify,
   gdRange,
@@ -1587,5 +1588,58 @@ describe("P25 quaternion extras contracts", () => {
     expect(gdQuaternionFromEuler(new GdVector3(0.3, 0.5, 0.7)).toPrintString()).toBe("(0.219896, 0.180146, 0.293777, 0.912627)");
     expect(gdQuaternionFromEuler(new GdVector3(0, 0, 0)).toPrintString()).toBe("(0, 0, 0, 1)");
     expect(gdQuaternionFromEuler(new GdVector3(1, -0.4, 2)).toPrintString()).toBe("(0.107162, -0.489582, 0.775202, 0.384561)");
+  });
+});
+
+describe("P26 vector interpolation contracts", () => {
+  it("supports slerp, cubic, bezier, axis rotation and fromAngle", () => {
+    expect(gdVector2FromAngle(0.5).toPrintString()).toBe("(0.877583, 0.479426)");
+    expect(gdVector2FromAngle(0).toPrintString()).toBe("(1.0, 0.0)");
+    const a = new GdVector2(1, 0);
+    const b = new GdVector2(0, 2);
+    expect(a.slerp(b, 0.25).toPrintString()).toBe("(1.154849, 0.478354)");
+    expect(a.slerp(b, 0.75).toPrintString()).toBe("(0.669696, 1.616789)");
+    expect(new GdVector2(0, 0).slerp(b, 0.5).toPrintString()).toBe("(0.0, 1.0)");
+    expect(a.cubicInterpolate(b, new GdVector2(2, 0), new GdVector2(0, 3), 0.3).toPrintString()).toBe(
+      "(0.6685, 0.4845)",
+    );
+    expect(a.cubicInterpolateInTime(b, new GdVector2(2, 0), new GdVector2(0, 3), 0.4, 1, -1, 2).toPrintString()).toBe(
+      "(0.552, 0.704)",
+    );
+    expect(a.bezierInterpolate(new GdVector2(2, 1), new GdVector2(1, 3), b, 0.3).toPrintString()).toBe(
+      "(1.414, 1.062)",
+    );
+    expect(a.bezierDerivative(new GdVector2(2, 1), new GdVector2(1, 3), b, 0.3).toPrintString()).toBe(
+      "(-0.06, 3.72)",
+    );
+    const c = new GdVector3(1, 0, 0);
+    const d = new GdVector3(0, 1, 0);
+    expect(c.rotated(new GdVector3(0, 0, 1), 0.5).toPrintString()).toBe("(0.877583, 0.479426, 0.0)");
+    expect(new GdVector3(1, 2, 3).rotated(new GdVector3(0, 1, 0), 0.7).toPrintString()).toBe(
+      "(2.697495, 2.0, 1.650309)",
+    );
+    expect(c.slerp(d, 0.25).toPrintString()).toBe("(0.92388, 0.382683, 0.0)");
+    expect(new GdVector3(0, 0, 0).slerp(d, 0.5).toPrintString()).toBe("(0.0, 0.5, 0.0)");
+    expect(c.slerp(c.scale(2), 0.5).toPrintString()).toBe("(1.5, 0.0, 0.0)");
+    expect(c.cubicInterpolate(d, new GdVector3(0, 0, 1), new GdVector3(1, 1, 0), 0.3).toPrintString()).toBe(
+      "(0.784, 0.258, -0.0735)",
+    );
+    expect(
+      c.cubicInterpolateInTime(d, new GdVector3(0, 0, 1), new GdVector3(1, 1, 0), 0.4, 1, -1, 2).toPrintString(),
+    ).toBe("(0.648, 0.376, -0.072)");
+    expect(
+      c.bezierInterpolate(new GdVector3(1, 2, 0), new GdVector3(2, 3, 1), d, 0.3).toPrintString(),
+    ).toBe("(1.162, 1.476, 0.189)");
+    expect(
+      c.bezierDerivative(new GdVector3(1, 2, 0), new GdVector3(2, 3, 1), d, 0.3).toPrintString(),
+    ).toBe("(0.72, 3.66, 0.99)");
+    const v = new GdVector4(1, 2, 3, 4);
+    const w = new GdVector4(2, 1, 0, 3);
+    expect(
+      v.cubicInterpolate(w, new GdVector4(0, 1, 1, 1), new GdVector4(2, 2, 2, 0), 0.3).toPrintString(),
+    ).toBe("(1.3315, 1.784, 2.31, 4.057)");
+    expect(
+      v.cubicInterpolateInTime(w, new GdVector4(0, 1, 1, 1), new GdVector4(2, 2, 2, 0), 0.4, 1, -1, 2).toPrintString(),
+    ).toBe("(1.448, 1.648, 1.92, 3.984)");
   });
 });
