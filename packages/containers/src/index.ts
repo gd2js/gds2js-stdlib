@@ -10,6 +10,8 @@ export type Variant =
   | { readonly kind: "bool"; readonly value: boolean }
   | { readonly kind: "null" }
   | { readonly kind: "vector3"; readonly value: GdVector3 }
+  | { readonly kind: "array"; readonly value: GdArray }
+  | { readonly kind: "dict"; readonly value: GdDict }
   | { readonly kind: "json"; readonly printValue: string; readonly jsonValue: string };
 
 export type GdElement = number | string | boolean | null | Variant | GdArray | GdDict;
@@ -901,6 +903,404 @@ export function gdStringFormat(template: string, values: GdArray | GdDict, place
     result = gdStringReplace(result, needle, rendered);
   }
   return result;
+}
+
+function gdVariantFloatText(value: number): string {
+  if (Number.isNaN(value)) {
+    return "nan";
+  }
+  if (value === Number.POSITIVE_INFINITY) {
+    return "inf";
+  }
+  if (value === Number.NEGATIVE_INFINITY) {
+    return "inf_neg";
+  }
+  if (value === 0) {
+    return "0.0";
+  }
+  const negative = value < 0;
+  const abs = negative ? -value : value;
+  const text = String(abs);
+  let mantissa = text;
+  let exponentPart = 0;
+  const eIndex = text.indexOf("e");
+  if (eIndex >= 0) {
+    mantissa = text.slice(0, eIndex);
+    exponentPart = Number(text.slice(eIndex + 1));
+  }
+  const dotIndex = mantissa.indexOf(".");
+  const intPart = dotIndex >= 0 ? mantissa.slice(0, dotIndex) : mantissa;
+  const fracPart = dotIndex >= 0 ? mantissa.slice(dotIndex + 1) : "";
+  let digits = intPart + fracPart;
+  let leadingZeros = 0;
+  while (leadingZeros < digits.length - 1 && digits.charAt(leadingZeros) === "0") {
+    leadingZeros += 1;
+  }
+  digits = digits.slice(leadingZeros);
+  const decimalExponent = intPart.length - 1 - leadingZeros + exponentPart;
+  let body: string;
+  if (decimalExponent < -4 || decimalExponent >= 15) {
+    let trimmed = digits;
+    while (trimmed.length > 1 && trimmed.charAt(trimmed.length - 1) === "0") {
+      trimmed = trimmed.slice(0, trimmed.length - 1);
+    }
+    const head = trimmed.charAt(0);
+    const tail = trimmed.slice(1);
+    const exponentSign = decimalExponent < 0 ? "-" : "+";
+    let exponentDigits = String(Math.abs(decimalExponent));
+    while (exponentDigits.length < 2) {
+      exponentDigits = "0" + exponentDigits;
+    }
+    body = (tail.length > 0 ? head + "." + tail : head) + "e" + exponentSign + exponentDigits;
+  } else if (decimalExponent >= digits.length - 1) {
+    body = digits + "0".repeat(decimalExponent - (digits.length - 1));
+  } else if (decimalExponent >= 0) {
+    body = digits.slice(0, decimalExponent + 1) + "." + digits.slice(decimalExponent + 1);
+  } else {
+    body = "0." + "0".repeat(-decimalExponent - 1) + digits;
+  }
+  const result = negative ? "-" + body : body;
+  if (!result.includes(".") && !result.includes("e") && !result.includes("E")) {
+    return result + ".0";
+  }
+  return result;
+}
+
+function gdEscapeMultiline(value: string): string {
+  let escaped = value.split("\\").join("\\\\");
+  escaped = escaped.split('"').join('\\"');
+  return escaped;
+}
+
+function gdVarTypeName(kind: string): string {
+  if (kind === "String") return "String";
+  if (kind === "int") return "int";
+  if (kind === "float") return "float";
+  if (kind === "bool") return "bool";
+  return "Variant";
+}
+
+function gdVarFormatByKind(kind: string, item: GdElement): string {
+  if (kind === "int") {
+    return gdFormatInt(item as number);
+  }
+  if (kind === "float") {
+    return gdVariantFloatText(item as number);
+  }
+  if (kind === "String") {
+    return '"' + gdEscapeMultiline(item as string) + '"';
+  }
+  if (kind === "bool") {
+    return gdFormatBool(item as boolean);
+  }
+  if (kind === "null") {
+    return "null";
+  }
+  if (kind === "Variant") {
+    if (item !== null && typeof item === "object" && "kind" in item) {
+      return variantToPrint(item);
+    }
+    return gdValueToPrint(item);
+  }
+  return gdValueToPrint(item);
+}
+
+export function gdVarToStr(value: GdElement, kindSpec: string): string {
+  if (kindSpec === "int") {
+    return gdFormatInt(value as number);
+  }
+  if (kindSpec === "float") {
+    return gdVariantFloatText(value as number);
+  }
+  if (kindSpec === "String") {
+    return '"' + gdEscapeMultiline(value as string) + '"';
+  }
+  if (kindSpec === "bool") {
+    return gdFormatBool(value as boolean);
+  }
+  if (kindSpec === "null") {
+    return "null";
+  }
+  if (kindSpec.startsWith("array:")) {
+    const elementKind = kindSpec.slice(6);
+    const array = value as GdArray;
+    const parts = array.values().map((item) => gdVarFormatByKind(elementKind, item));
+    return `Array[${gdVarTypeName(elementKind)}]([${parts.join(", ")}])`;
+  }
+  if (kindSpec.startsWith("dict:")) {
+    const pieces = kindSpec.split(":");
+    const keyKind = pieces[1] ?? "Variant";
+    const valueKind = pieces[2] ?? "Variant";
+    const dict = value as GdDict;
+    const sorted = [...dict.keys()];
+    sorted.sort((left, right) => {
+      if (typeof left === "number" && typeof right === "number") {
+        return left - right;
+      }
+      const ls = String(left);
+      const rs = String(right);
+      return ls < rs ? -1 : ls > rs ? 1 : 0;
+    });
+    const entries = sorted.map((key) => {
+      const renderedKey = gdVarFormatByKind(keyKind, key);
+      const renderedValue = gdVarFormatByKind(valueKind, dict.get(key));
+      return `${renderedKey}: ${renderedValue}`;
+    });
+    const body = entries.length > 0 ? "{\n" + entries.join(",\n") + "\n}" : "{}";
+    return `Dictionary[${gdVarTypeName(keyKind)}, ${gdVarTypeName(valueKind)}](${body})`;
+  }
+  return gdVarFormatByKind(kindSpec, value);
+}
+
+class GdVarParser {
+  private readonly text: string;
+  private position = 0;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+
+  private skipWhitespace(): void {
+    while (this.position < this.text.length) {
+      const code = this.text.charCodeAt(this.position);
+      if (code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d || code === 0x0b || code === 0x0c) {
+        this.position += 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  private peek(): string {
+    return this.position < this.text.length ? this.text.charAt(this.position) : "";
+  }
+
+  private parseString(): string | undefined {
+    this.position += 1;
+    let result = "";
+    while (this.position < this.text.length) {
+      const ch = this.text.charAt(this.position);
+      this.position += 1;
+      if (ch === '"') {
+        return result;
+      }
+      if (ch === "\\") {
+        if (this.position >= this.text.length) {
+          return undefined;
+        }
+        const next = this.text.charAt(this.position);
+        this.position += 1;
+        if (next === "n") result += "\n";
+        else if (next === "t") result += "\t";
+        else if (next === "r") result += "\r";
+        else if (next === "b") result += "\b";
+        else if (next === "f") result += "\f";
+        else if (next === "v") result += "\v";
+        else result += next;
+      } else {
+        result += ch;
+      }
+    }
+    return undefined;
+  }
+
+  private parseNumber(): Variant | undefined {
+    const start = this.position;
+    while (this.position < this.text.length) {
+      const ch = this.text.charAt(this.position);
+      if (
+        (ch >= "0" && ch <= "9") ||
+        ch === "+" ||
+        ch === "-" ||
+        ch === "." ||
+        ch === "e" ||
+        ch === "E"
+      ) {
+        this.position += 1;
+      } else {
+        break;
+      }
+    }
+    const token = this.text.slice(start, this.position);
+    if (token.length === 0) {
+      return undefined;
+    }
+    let index = 0;
+    if (token.charAt(index) === "+" || token.charAt(index) === "-") {
+      index += 1;
+    }
+    let digits = 0;
+    while (index < token.length && token.charAt(index) >= "0" && token.charAt(index) <= "9") {
+      index += 1;
+      digits += 1;
+    }
+    let isFloat = false;
+    if (index < token.length && token.charAt(index) === ".") {
+      isFloat = true;
+      index += 1;
+      while (index < token.length && token.charAt(index) >= "0" && token.charAt(index) <= "9") {
+        index += 1;
+        digits += 1;
+      }
+    }
+    if (index < token.length && (token.charAt(index) === "e" || token.charAt(index) === "E")) {
+      isFloat = true;
+      index += 1;
+      if (index < token.length && (token.charAt(index) === "+" || token.charAt(index) === "-")) {
+        index += 1;
+      }
+      let expDigits = 0;
+      while (index < token.length && token.charAt(index) >= "0" && token.charAt(index) <= "9") {
+        index += 1;
+        expDigits += 1;
+      }
+      if (expDigits === 0) {
+        return undefined;
+      }
+    }
+    if (digits === 0 || index !== token.length) {
+      return undefined;
+    }
+    const number = Number(token);
+    if (isFloat) {
+      return { kind: "float", value: number };
+    }
+    if (!Number.isSafeInteger(number)) {
+      throw new RangeError("str_to_var integer is outside the safe integer range");
+    }
+    return { kind: "int", value: number };
+  }
+
+  private parseValue(): Variant | undefined {
+    this.skipWhitespace();
+    if (this.position >= this.text.length) {
+      return undefined;
+    }
+    const ch = this.peek();
+    if (ch === '"') {
+      const content = this.parseString();
+      if (content === undefined) return undefined;
+      return { kind: "string", value: content };
+    }
+    if (ch === "[") {
+      this.position += 1;
+      const items: Variant[] = [];
+      this.skipWhitespace();
+      if (this.peek() === "]") {
+        this.position += 1;
+        return { kind: "array", value: new GdArray(items, "Variant") };
+      }
+      for (;;) {
+        const item = this.parseValue();
+        if (item === undefined) return undefined;
+        items.push(item);
+        this.skipWhitespace();
+        const next = this.peek();
+        if (next === ",") {
+          this.position += 1;
+          continue;
+        }
+        if (next === "]") {
+          this.position += 1;
+          return { kind: "array", value: new GdArray(items, "Variant") };
+        }
+        return undefined;
+      }
+    }
+    if (ch === "{") {
+      this.position += 1;
+      const entries: [GdKey, Variant][] = [];
+      this.skipWhitespace();
+      if (this.peek() === "}") {
+        this.position += 1;
+        return { kind: "dict", value: new GdDict(entries, "Variant") };
+      }
+      for (;;) {
+        const key = this.parseValue();
+        if (key === undefined) return undefined;
+        let parsedKey: GdKey;
+        if (key.kind === "string") parsedKey = key.value;
+        else if (key.kind === "int") parsedKey = key.value;
+        else return undefined;
+        this.skipWhitespace();
+        if (this.peek() !== ":") return undefined;
+        this.position += 1;
+        const value = this.parseValue();
+        if (value === undefined) return undefined;
+        entries.push([parsedKey, value]);
+        this.skipWhitespace();
+        const next = this.peek();
+        if (next === ",") {
+          this.position += 1;
+          continue;
+        }
+        if (next === "}") {
+          this.position += 1;
+          return { kind: "dict", value: new GdDict(entries, "Variant") };
+        }
+        return undefined;
+      }
+    }
+    if ((ch >= "0" && ch <= "9") || ch === "-" || ch === "+" || ch === ".") {
+      return this.parseNumber();
+    }
+    if ((ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z") || ch === "_") {
+      const start = this.position;
+      while (this.position < this.text.length) {
+        const c = this.text.charAt(this.position);
+        if (
+          (c >= "A" && c <= "Z") ||
+          (c >= "a" && c <= "z") ||
+          (c >= "0" && c <= "9") ||
+          c === "_"
+        ) {
+          this.position += 1;
+        } else {
+          break;
+        }
+      }
+      const word = this.text.slice(start, this.position);
+      if (word === "null") return { kind: "null" };
+      if (word === "true") return { kind: "bool", value: true };
+      if (word === "false") return { kind: "bool", value: false };
+      if (word === "Array" || word === "Dictionary") {
+        if (this.peek() !== "[") return undefined;
+        let depth = 0;
+        while (this.position < this.text.length) {
+          const c = this.peek();
+          this.position += 1;
+          if (c === "[") depth += 1;
+          else if (c === "]") {
+            depth -= 1;
+            if (depth === 0) break;
+          }
+        }
+        if (depth !== 0) return undefined;
+        if (this.peek() !== "(") return undefined;
+        this.position += 1;
+        const inner = this.parseValue();
+        if (inner === undefined) return undefined;
+        this.skipWhitespace();
+        if (this.peek() !== ")") return undefined;
+        this.position += 1;
+        return inner;
+      }
+      return undefined;
+    }
+    return undefined;
+  }
+
+  parse(): Variant {
+    const value = this.parseValue();
+    if (value === undefined) {
+      return { kind: "null" };
+    }
+    return value;
+  }
+}
+
+export function gdStrToVar(text: string): Variant {
+  return new GdVarParser(text).parse();
 }
 
 export class GdPackedByteArray {
@@ -1826,6 +2226,7 @@ function gdJsonWrite(value: GdElement | GdArray | GdDict, indent: string, sortKe
     if (value.kind === "null") return "null";
     if (value.kind === "json") return value.jsonValue;
     if (value.kind === "vector3") throw new RangeError("JSON cannot represent a Vector3 variant");
+    if (value.kind === "array" || value.kind === "dict") return gdJsonWrite(value.value, indent, sortKeys, level);
     return gdJsonWrite(value.value, indent, sortKeys, level);
   }
   const childIndent = indent.repeat(level + 1);
@@ -1948,6 +2349,9 @@ export function variantToPrint(value: Variant): string {
       return gdFormatNull();
     case "vector3":
       return value.value.toPrintString();
+    case "array":
+    case "dict":
+      return value.value.toPrintString();
     case "json":
       return value.printValue;
   }
@@ -1967,6 +2371,10 @@ export function variantTypeCode(value: Variant): number {
       return 4;
     case "vector3":
       return 9;
+    case "dict":
+      return 27;
+    case "array":
+      return 28;
     case "json":
       return 20;
   }

@@ -24,6 +24,8 @@ import {
   GdQuaternion,
   gdQuaternionFromEuler,
   gdVector2FromAngle,
+  gdVarToStr,
+  gdStrToVar,
   gdVector3OctahedronDecode,
   gdJsonParse,
   gdJsonStringify,
@@ -1672,5 +1674,64 @@ describe("P27 plane intersection and octahedron contracts", () => {
     expect(gdVector3OctahedronDecode(new GdVector2(0.5, 0.5)).toPrintString()).toBe("(0.0, 0.0, 1.0)");
     expect(new GdVector3(0.5, -0.25, -0.75).octahedronEncode().toPrintString()).toBe("(0.916667, 0.166667)");
     expect(gdVector3OctahedronDecode(new GdVector2(0.25, 0.75)).toPrintString()).toBe("(-0.707107, 0.707107, 0.0)");
+  });
+});
+
+describe("P28 variant text serialization contracts", () => {
+  it("serializes primitives and typed containers like Godot", () => {
+    expect(gdVarToStr(null, "null")).toBe("null");
+    expect(gdVarToStr(true, "bool")).toBe("true");
+    expect(gdVarToStr(42, "int")).toBe("42");
+    expect(gdVarToStr(1.5, "float")).toBe("1.5");
+    expect(gdVarToStr(2.0, "float")).toBe("2.0");
+    expect(gdVarToStr(0.1, "float")).toBe("0.1");
+    expect(gdVarToStr(1.0 / 3.0, "float")).toBe("0.3333333333333333");
+    expect(gdVarToStr(100.0, "float")).toBe("100.0");
+    expect(gdVarToStr(1e20, "float")).toBe("1e+20");
+    expect(gdVarToStr(1e-7, "float")).toBe("1e-07");
+    expect(gdVarToStr(0.0001, "float")).toBe("0.0001");
+    expect(gdVarToStr(123456789012345, "float")).toBe("123456789012345.0");
+    expect(gdVarToStr(1234567890123456, "float")).toBe("1.234567890123456e+15");
+    expect(gdVarToStr(Number.POSITIVE_INFINITY, "float")).toBe("inf");
+    expect(gdVarToStr(Number.NEGATIVE_INFINITY, "float")).toBe("inf_neg");
+    expect(gdVarToStr(Number.NaN, "float")).toBe("nan");
+    expect(gdVarToStr("line1\nline2 \"q\" \\ sl", "String")).toBe('"line1\nline2 \\"q\\" \\\\ sl"');
+    const ai = new GdArray([1, 2], "int");
+    expect(gdVarToStr(ai, "array:int")).toBe("Array[int]([1, 2])");
+    const af = new GdArray([1.5, 2.0, 0.1], "float");
+    expect(gdVarToStr(af, "array:float")).toBe("Array[float]([1.5, 2.0, 0.1])");
+    const ab = new GdArray([true, false], "bool");
+    expect(gdVarToStr(ab, "array:bool")).toBe("Array[bool]([true, false])");
+    const emptyArr = new GdArray([], "int");
+    expect(gdVarToStr(emptyArr, "array:int")).toBe("Array[int]([])");
+    const di = new GdDict([["b", 2], ["a", 1]], "int");
+    expect(gdVarToStr(di, "dict:String:int")).toBe('Dictionary[String, int]({\n"a": 1,\n"b": 2\n})');
+    const df = new GdDict([["a", 1.5], ["b", 2.0]], "float");
+    expect(gdVarToStr(df, "dict:String:float")).toBe('Dictionary[String, float]({\n"a": 1.5,\n"b": 2.0\n})');
+    const dn = new GdDict([[10, "ten"], [2, "two"], [1, "one"]], "String");
+    expect(gdVarToStr(dn, "dict:int:String")).toBe('Dictionary[int, String]({\n1: "one",\n2: "two",\n10: "ten"\n})');
+    const ed = new GdDict([], "int");
+    expect(gdVarToStr(ed, "dict:String:int")).toBe("Dictionary[String, int]({})");
+  });
+
+  it("parses variant text and exposes array/dict variants", () => {
+    expect(variantToPrint(gdStrToVar("42"))).toBe("42");
+    expect(variantTypeCode(gdStrToVar("42"))).toBe(2);
+    expect(variantTypeCode(gdStrToVar("1.5"))).toBe(3);
+    expect(variantTypeCode(gdStrToVar("true"))).toBe(1);
+    expect(variantTypeCode(gdStrToVar("null"))).toBe(0);
+    expect(variantToPrint(gdStrToVar("\"hi\""))).toBe("hi");
+    expect(variantTypeCode(gdStrToVar("\"hi\""))).toBe(4);
+    expect(variantToPrint(gdStrToVar("[1, 2, 3]"))).toBe("[1, 2, 3]");
+    expect(variantTypeCode(gdStrToVar("[1, 2, 3]"))).toBe(28);
+    expect(variantToPrint(gdStrToVar("[\"a\", 2.5, false, null]"))).toBe('["a", 2.5, false, <null>]');
+    expect(variantToPrint(gdStrToVar("{\"a\": 1, \"b\": [true, null]}"))).toBe('{ "a": 1, "b": [true, <null>] }');
+    expect(variantTypeCode(gdStrToVar("{\"a\": 1}"))).toBe(27);
+    expect(variantToPrint(gdStrToVar("Array[int]([1, 2])"))).toBe("[1, 2]");
+    expect(variantToPrint(gdStrToVar("Dictionary[String, int]({\n\"x\": 5\n})"))).toBe('{ "x": 5 }');
+    expect(variantToPrint(gdStrToVar("bad"))).toBe("<null>");
+    expect(variantToPrint(gdStrToVar(""))).toBe("<null>");
+    expect(variantToPrint(gdStrToVar("[1, 2"))).toBe("<null>");
+    expect(variantToPrint(gdStrToVar("42 extra"))).toBe("42");
   });
 });
