@@ -24,6 +24,7 @@ import {
   GdQuaternion,
   gdQuaternionFromEuler,
   gdVector2FromAngle,
+  gdVector3OctahedronDecode,
   gdJsonParse,
   gdJsonStringify,
   gdRange,
@@ -1641,5 +1642,35 @@ describe("P26 vector interpolation contracts", () => {
     expect(
       v.cubicInterpolateInTime(w, new GdVector4(0, 1, 1, 1), new GdVector4(2, 2, 2, 0), 0.4, 1, -1, 2).toPrintString(),
     ).toBe("(1.448, 1.648, 1.92, 3.984)");
+  });
+});
+
+describe("P27 plane intersection and octahedron contracts", () => {
+  it("supports Plane intersection variants and octahedron encoding", () => {
+    const p1 = new GdPlane(1, 0, 0, 0);
+    const p2 = new GdPlane(0, 1, 0, 0);
+    const p3 = new GdPlane(0, 0, 1, 0);
+    const hit = p1.intersect3(p2, p3);
+    expect(variantToPrint(hit)).toBe("(0.0, 0.0, 0.0)");
+    expect(variantTypeCode(hit)).toBe(9);
+    const miss = p1.intersect3(new GdPlane(1, 0, 0, 0), p3);
+    expect(variantToPrint(miss)).toBe("<null>");
+    expect(variantTypeCode(miss)).toBe(0);
+    const q = new GdPlane(1, 2, 3, 4).normalized();
+    const r = new GdPlane(-1, 0.5, 2, -3).normalized();
+    const s = new GdPlane(2, -1, 1, 5).normalized();
+    expect(variantToPrint(q.intersect3(r, s))).toBe("(3.0, 0.8, -0.2)");
+    expect(variantToPrint(q.intersectsRay(new GdVector3(0, 0, 0), new GdVector3(1, 2, 3)))).toBe(
+      "(0.285714, 0.571429, 0.857143)",
+    );
+    expect(variantToPrint(q.intersectsRay(new GdVector3(0, 0, 0), new GdVector3(0, 3, -2)))).toBe("<null>");
+    expect(variantToPrint(q.intersectsSegment(new GdVector3(0, 0, 0), new GdVector3(1, 2, 3)))).toBe(
+      "(0.285714, 0.571429, 0.857143)",
+    );
+    expect(variantToPrint(q.intersectsSegment(new GdVector3(0, 0, 0), new GdVector3(-1, -1, -1)))).toBe("<null>");
+    expect(new GdVector3(1, 2, 3).octahedronEncode().toPrintString()).toBe("(0.583333, 0.666667)");
+    expect(gdVector3OctahedronDecode(new GdVector2(0.5, 0.5)).toPrintString()).toBe("(0.0, 0.0, 1.0)");
+    expect(new GdVector3(0.5, -0.25, -0.75).octahedronEncode().toPrintString()).toBe("(0.916667, 0.166667)");
+    expect(gdVector3OctahedronDecode(new GdVector2(0.25, 0.75)).toPrintString()).toBe("(-0.707107, 0.707107, 0.0)");
   });
 });

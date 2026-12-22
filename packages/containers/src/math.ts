@@ -1004,6 +1004,21 @@ export class GdVector3 {
     );
   }
 
+  octahedronEncode(): GdVector2 {
+    const length = Math.fround(Math.fround(Math.fround(Math.abs(this.x) + Math.abs(this.y)) + Math.abs(this.z)));
+    const n = this.divScalar(length);
+    let ox: number;
+    let oy: number;
+    if (n.z >= 0) {
+      ox = n.x;
+      oy = n.y;
+    } else {
+      ox = Math.fround(Math.fround(1 - Math.abs(n.y)) * (n.x >= 0 ? 1 : -1));
+      oy = Math.fround(Math.fround(1 - Math.abs(n.x)) * (n.y >= 0 ? 1 : -1));
+    }
+    return new GdVector2(Math.fround(Math.fround(ox * 0.5) + 0.5), Math.fround(Math.fround(oy * 0.5) + 0.5));
+  }
+
   lessThan(other: GdVector3): boolean {
     if (this.x !== other.x) return this.x < other.x;
     if (this.y !== other.y) return this.y < other.y;
@@ -2035,6 +2050,51 @@ export class GdPlane {
   hasPoint(point: GdVector3, tolerance = 0.00001): boolean {
     const limit = Math.fround(tolerance);
     return Math.abs(this.distanceTo(point)) <= limit;
+  }
+
+  intersect3(b: GdPlane, c: GdPlane): { readonly kind: "vector3"; readonly value: GdVector3 } | { readonly kind: "null" } {
+    const n0 = this.normal;
+    const n1 = b.normal;
+    const n2 = c.normal;
+    const cross01 = gdVec3Cross(n0, n1);
+    const denom = gdVec3Dot(cross01, n2);
+    if (Math.abs(denom) < GD_FLOAT_CMP_EPSILON) {
+      return { kind: "null" };
+    }
+    const cross12 = gdVec3Cross(n1, n2);
+    const cross20 = gdVec3Cross(n2, n0);
+    const combined = cross12
+      .scale(this.d)
+      .add(cross20.scale(b.d))
+      .add(cross01.scale(c.d));
+    return { kind: "vector3", value: combined.divScalar(denom) };
+  }
+
+  intersectsRay(from: GdVector3, direction: GdVector3): { readonly kind: "vector3"; readonly value: GdVector3 } | { readonly kind: "null" } {
+    const den = this.normal.dot(direction);
+    if (Math.abs(den) < GD_FLOAT_CMP_EPSILON) {
+      return { kind: "null" };
+    }
+    let dist = Math.fround(Math.fround(this.normal.dot(from) - this.d) / den);
+    if (dist > GD_FLOAT_CMP_EPSILON) {
+      return { kind: "null" };
+    }
+    dist = -dist;
+    return { kind: "vector3", value: from.add(direction.scale(dist)) };
+  }
+
+  intersectsSegment(begin: GdVector3, end: GdVector3): { readonly kind: "vector3"; readonly value: GdVector3 } | { readonly kind: "null" } {
+    const segment = begin.sub(end);
+    const den = this.normal.dot(segment);
+    if (Math.abs(den) < GD_FLOAT_CMP_EPSILON) {
+      return { kind: "null" };
+    }
+    let dist = Math.fround(Math.fround(this.normal.dot(begin) - this.d) / den);
+    if (dist < -GD_FLOAT_CMP_EPSILON || dist > Math.fround(1 + GD_FLOAT_CMP_EPSILON)) {
+      return { kind: "null" };
+    }
+    dist = -dist;
+    return { kind: "vector3", value: begin.add(segment.scale(dist)) };
   }
 
   isEqualApprox(other: GdPlane): boolean {
@@ -3127,4 +3187,21 @@ export function gdQuaternionFromEuler(euler: GdVector3): GdQuaternion {
     Math.fround(term(-sinA1, sinA2, cosA3) + term(cosA1, cosA2, sinA3)),
     Math.fround(term(sinA1, sinA2, sinA3) + term(cosA1, cosA2, cosA3)),
   );
+}
+
+export function gdVector3OctahedronDecode(oct: GdVector2): GdVector3 {
+  const fx = Math.fround(Math.fround(oct.x * 2) - 1);
+  const fy = Math.fround(Math.fround(oct.y * 2) - 1);
+  const fz = Math.fround(Math.fround(1 - Math.abs(fx)) - Math.abs(fy));
+  let tx = Math.fround(-fz);
+  if (tx < 0) {
+    tx = 0;
+  }
+  if (tx > 1) {
+    tx = 1;
+  }
+  const t = Math.fround(tx);
+  const nx = Math.fround(fx + (fx >= 0 ? -t : t));
+  const ny = Math.fround(fy + (fy >= 0 ? -t : t));
+  return new GdVector3(nx, ny, fz).normalized();
 }

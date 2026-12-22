@@ -9,6 +9,7 @@ export type Variant =
   | { readonly kind: "string"; readonly value: string }
   | { readonly kind: "bool"; readonly value: boolean }
   | { readonly kind: "null" }
+  | { readonly kind: "vector3"; readonly value: GdVector3 }
   | { readonly kind: "json"; readonly printValue: string; readonly jsonValue: string };
 
 export type GdElement = number | string | boolean | null | Variant | GdArray | GdDict;
@@ -1824,6 +1825,7 @@ function gdJsonWrite(value: GdElement | GdArray | GdDict, indent: string, sortKe
   if (typeof value === "object" && "kind" in value) {
     if (value.kind === "null") return "null";
     if (value.kind === "json") return value.jsonValue;
+    if (value.kind === "vector3") throw new RangeError("JSON cannot represent a Vector3 variant");
     return gdJsonWrite(value.value, indent, sortKeys, level);
   }
   const childIndent = indent.repeat(level + 1);
@@ -1944,6 +1946,8 @@ export function variantToPrint(value: Variant): string {
       return gdFormatBool(value.value);
     case "null":
       return gdFormatNull();
+    case "vector3":
+      return value.value.toPrintString();
     case "json":
       return value.printValue;
   }
@@ -1961,6 +1965,8 @@ export function variantTypeCode(value: Variant): number {
       return 3;
     case "string":
       return 4;
+    case "vector3":
+      return 9;
     case "json":
       return 20;
   }
