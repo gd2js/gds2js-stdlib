@@ -22,6 +22,7 @@ import {
   GdVector4i,
   GdPlane,
   GdQuaternion,
+  gdQuaternionFromEuler,
   gdJsonParse,
   gdJsonStringify,
   gdRange,
@@ -1566,5 +1567,25 @@ describe("P24 vector geometry contracts", () => {
     expect(v4.round().toPrintString()).toBe("(2.0, -3.0, 4.0, -1.0)");
     expect(v4.inverse().toPrintString()).toBe("(0.666667, -0.4, 0.285714, -2.0)");
     expect(new GdVector4(-1.5, 2.5, -3.5, 4.5).posmod(1).toPrintString()).toBe("(0.5, 0.5, 0.5, 0.5)");
+  });
+});
+
+describe("P25 quaternion extras contracts", () => {
+  it("supports log, exp, slerpni and fromEuler", () => {
+    const q = new GdQuaternion(1, 2, 3, 4).normalized();
+    const logged = q.log();
+    expect(logged.toPrintString()).toBe("(0.401982, 0.803965, 1.205947, 0)");
+    expect(logged.exp().toPrintString()).toBe("(0.182574, 0.365148, 0.547723, 0.730297)");
+    expect(new GdQuaternion(0, 0, 0, 5).exp().toPrintString()).toBe("(0, 0, 0, 1)");
+    expect(new GdQuaternion(0.1, 0.2, 0.3, 0).exp().toPrintString()).toBe("(0.049709, 0.099418, 0.149127, 0.982551)");
+    const a = new GdQuaternion(new GdVector3(1, 0, 0), 0.5);
+    const b = new GdQuaternion(new GdVector3(0, 1, 0), 1.2);
+    expect(a.slerpni(b, 0.25).toPrintString()).toBe("(0.19138, 0.15076, 0, 0.969869)");
+    expect(a.slerpni(b, 0.75).toPrintString()).toBe("(0.066057, 0.43678, 0, 0.89714)");
+    expect(a.slerpni(a, 0.5).toPrintString()).toBe("(0.247404, 0, 0, 0.968912)");
+    expect(a.slerpni(a.negate(), 0.5).toPrintString()).toBe("(0.247404, 0, 0, 0.968912)");
+    expect(gdQuaternionFromEuler(new GdVector3(0.3, 0.5, 0.7)).toPrintString()).toBe("(0.219896, 0.180146, 0.293777, 0.912627)");
+    expect(gdQuaternionFromEuler(new GdVector3(0, 0, 0)).toPrintString()).toBe("(0, 0, 0, 1)");
+    expect(gdQuaternionFromEuler(new GdVector3(1, -0.4, 2)).toPrintString()).toBe("(0.107162, -0.489582, 0.775202, 0.384561)");
   });
 });

@@ -2028,6 +2028,39 @@ export class GdQuaternion {
     return new GdVector3(this.x * r, this.y * r, this.z * r);
   }
 
+  log(): GdQuaternion {
+    const srcV = this.getAxis().scale(this.getAngle());
+    return new GdQuaternion(srcV.x, srcV.y, srcV.z, 0);
+  }
+
+  exp(): GdQuaternion {
+    let v = new GdVector3(this.x, this.y, this.z);
+    const theta = v.length();
+    v = v.normalized();
+    if (theta < GD_FLOAT_CMP_EPSILON || !v.isNormalized()) {
+      return new GdQuaternion(0, 0, 0, 1);
+    }
+    return new GdQuaternion(v, theta);
+  }
+
+  slerpni(to: GdQuaternion, weight: number): GdQuaternion {
+    const w = Math.fround(weight);
+    const cosine = gdQuatDot(this, to);
+    if (Math.abs(cosine) > Math.fround(0.9999)) {
+      return this.copy();
+    }
+    const theta = Math.fround(Math.acos(cosine));
+    const sinT = Math.fround(1 / Math.fround(Math.sin(theta)));
+    const newFactor = Math.fround(Math.fround(Math.sin(Math.fround(w * theta))) * sinT);
+    const invFactor = Math.fround(Math.fround(Math.sin(Math.fround(Math.fround(1 - w) * theta))) * sinT);
+    return new GdQuaternion(
+      Math.fround(Math.fround(invFactor * this.x) + Math.fround(newFactor * to.x)),
+      Math.fround(Math.fround(invFactor * this.y) + Math.fround(newFactor * to.y)),
+      Math.fround(Math.fround(invFactor * this.z) + Math.fround(newFactor * to.z)),
+      Math.fround(Math.fround(invFactor * this.w) + Math.fround(newFactor * to.w)),
+    );
+  }
+
   slerp(to: GdQuaternion, weight: number): GdQuaternion {
     const wgt = Math.fround(weight);
     let cosom = gdQuatDot(this, to);
@@ -2805,4 +2838,23 @@ export class GdColor {
   toPrintString(): string {
     return `(${gdColorNum(this.r)}, ${gdColorNum(this.g)}, ${gdColorNum(this.b)}, ${gdColorNum(this.a)})`;
   }
+}
+
+export function gdQuaternionFromEuler(euler: GdVector3): GdQuaternion {
+  const halfA1 = Math.fround(euler.y * 0.5);
+  const halfA2 = Math.fround(euler.x * 0.5);
+  const halfA3 = Math.fround(euler.z * 0.5);
+  const cosA1 = Math.fround(Math.cos(halfA1));
+  const sinA1 = Math.fround(Math.sin(halfA1));
+  const cosA2 = Math.fround(Math.cos(halfA2));
+  const sinA2 = Math.fround(Math.sin(halfA2));
+  const cosA3 = Math.fround(Math.cos(halfA3));
+  const sinA3 = Math.fround(Math.sin(halfA3));
+  const term = (a: number, b: number, c: number): number => Math.fround(Math.fround(a * b) * c);
+  return new GdQuaternion(
+    Math.fround(term(sinA1, cosA2, sinA3) + term(cosA1, sinA2, cosA3)),
+    Math.fround(term(sinA1, cosA2, cosA3) - term(cosA1, sinA2, sinA3)),
+    Math.fround(term(-sinA1, sinA2, cosA3) + term(cosA1, cosA2, sinA3)),
+    Math.fround(term(sinA1, sinA2, sinA3) + term(cosA1, cosA2, cosA3)),
+  );
 }
