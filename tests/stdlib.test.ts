@@ -1524,3 +1524,47 @@ describe("P23 String case and validator contracts", () => {
 function gdStringSnakeCaseEmpty(): string {
   return gdStringToSnakeCase("");
 }
+
+describe("P24 vector geometry contracts", () => {
+  it("supports rounding, direction, angles and reflection helpers", () => {
+    const v2 = new GdVector2(3.5, -2.5);
+    expect(v2.floor().toPrintString()).toBe("(3.0, -3.0)");
+    expect(v2.ceil().toPrintString()).toBe("(4.0, -2.0)");
+    expect(v2.round().toPrintString()).toBe("(4.0, -3.0)");
+    expect(new GdVector2(-2.5, 2.5).round().toPrintString()).toBe("(-3.0, 3.0)");
+    expect(v2.directionTo(new GdVector2(0, 0)).toPrintString()).toBe("(-0.813733, 0.581238)");
+    expect(v2.directionTo(v2).toPrintString()).toBe("(0.0, 0.0)");
+    expect(v2.angle()).toBe(Math.fround(Math.atan2(-2.5, 3.5)));
+    expect(new GdVector2(1, 1).angleTo(new GdVector2(0, 1))).toBe(Math.fround(Math.PI / 4));
+    expect(new GdVector2(1, 0).angleToPoint(new GdVector2(0, 1))).toBe(Math.fround(Math.atan2(1, -1)));
+    expect(new GdVector2(3, 4).aspect()).toBe(0.75);
+    expect(new GdVector2(1, 2).orthogonal().toPrintString()).toBe("(2.0, -1.0)");
+    expect(new GdVector2(1, 0).rotated(0.5).toPrintString()).toBe("(0.877583, 0.479426)");
+    expect(new GdVector2(1, -1).reflect(new GdVector2(0, 1)).toPrintString()).toBe("(-1.0, -1.0)");
+    expect(new GdVector2(1, 2).project(new GdVector2(2, 1)).toPrintString()).toBe("(1.6, 0.8)");
+    expect(new GdVector2(1, 2).slide(new GdVector2(0, 1)).toPrintString()).toBe("(1.0, 0.0)");
+    expect(new GdVector2(1, 2).bounce(new GdVector2(0, 1)).toPrintString()).toBe("(1.0, -2.0)");
+    expect(new GdVector2(3, 4).limitLength().toPrintString()).toBe("(0.6, 0.8)");
+    expect(new GdVector2(3, 4).limitLength(2).toPrintString()).toBe("(1.2, 1.6)");
+    expect(new GdVector2(3, 4).limitLength(10).toPrintString()).toBe("(3.0, 4.0)");
+    expect(new GdVector2(0, 0).moveToward(new GdVector2(3, 4), 2).toPrintString()).toBe("(1.2, 1.6)");
+    expect(new GdVector2(0, 0).moveToward(new GdVector2(3, 4), 10).toPrintString()).toBe("(3.0, 4.0)");
+    expect(new GdVector2(-1.5, 2.5).posmod(1).toPrintString()).toBe("(0.5, 0.5)");
+    expect(new GdVector2(-1.5, 2.5).posmodv(new GdVector2(1, 2)).toPrintString()).toBe("(0.5, 0.5)");
+    const v3 = new GdVector3(1.5, -2.5, 3.5);
+    expect(v3.floor().toPrintString()).toBe("(1.0, -3.0, 3.0)");
+    expect(v3.round().toPrintString()).toBe("(2.0, -3.0, 4.0)");
+    expect(v3.inverse().toPrintString()).toBe("(0.666667, -0.4, 0.285714)");
+    expect(new GdVector3(1, 0, 0).angleTo(new GdVector3(0, 1, 0))).toBe(Math.fround(Math.PI / 2));
+    expect(new GdVector3(1, 0, 0).signedAngleTo(new GdVector3(0, 1, 0), new GdVector3(0, 0, 1))).toBe(Math.fround(Math.PI / 2));
+    expect(new GdVector3(1, 0, 0).signedAngleTo(new GdVector3(0, 1, 0), new GdVector3(0, 0, -1))).toBe(-Math.fround(Math.PI / 2));
+    expect(new GdVector3(1, 2, 3).project(new GdVector3(0, 0, 2)).toPrintString()).toBe("(0.0, 0.0, 3.0)");
+    expect(new GdVector3(1, 2, 3).slide(new GdVector3(0, 0, 1)).toPrintString()).toBe("(1.0, 2.0, 0.0)");
+    expect(new GdVector3(1, 2, 3).bounce(new GdVector3(0, 0, 1)).toPrintString()).toBe("(1.0, 2.0, -3.0)");
+    expect(new GdVector3(-1.5, 2.5, -3.5).posmod(1).toPrintString()).toBe("(0.5, 0.5, 0.5)");
+    const v4 = new GdVector4(1.5, -2.5, 3.5, -0.5);
+    expect(v4.round().toPrintString()).toBe("(2.0, -3.0, 4.0, -1.0)");
+    expect(v4.inverse().toPrintString()).toBe("(0.666667, -0.4, 0.285714, -2.0)");
+    expect(new GdVector4(-1.5, 2.5, -3.5, 4.5).posmod(1).toPrintString()).toBe("(0.5, 0.5, 0.5, 0.5)");
+  });
+});

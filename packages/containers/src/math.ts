@@ -1,4 +1,4 @@
-import { gdFormatFloat32, gdFormatFloat32Trim, gdFormatInt, gdInt32, gdSnappedf, gdSnappedi } from "@gds2js/runtime";
+import { gdFloatRound, gdFormatFloat32, gdFormatFloat32Trim, gdFormatInt, gdInt32, gdSnappedf, gdSnappedi } from "@gds2js/runtime";
 import { GD_NAMED_COLORS } from "./color-names.ts";
 
 function gdMathSign(value: number): number {
@@ -44,6 +44,15 @@ function gdVector4Dot(left: GdVector4, right: GdVector4): number {
   const zz = Math.fround(left.z * right.z);
   const ww = Math.fround(left.w * right.w);
   return Math.fround(Math.fround(Math.fround(xx + yy) + zz) + ww);
+}
+
+function gdFposmodF32(value: number, modulus: number): number {
+  const mod = Math.fround(modulus);
+  let result = Math.fround(value % mod);
+  if ((result < 0 && mod > 0) || (result > 0 && mod < 0)) {
+    result = Math.fround(result + mod);
+  }
+  return Math.fround(result + 0);
 }
 
 function gdFloatLerp(from: number, to: number, weight: number): number {
@@ -219,6 +228,97 @@ export class GdVector2 {
   snappedf(step: number): GdVector2 {
     const value = Math.fround(step);
     return new GdVector2(gdSnappedf(this.x, value), gdSnappedf(this.y, value));
+  }
+
+  floor(): GdVector2 {
+    return new GdVector2(Math.floor(this.x), Math.floor(this.y));
+  }
+
+  ceil(): GdVector2 {
+    return new GdVector2(Math.ceil(this.x), Math.ceil(this.y));
+  }
+
+  round(): GdVector2 {
+    return new GdVector2(gdFloatRound(this.x), gdFloatRound(this.y));
+  }
+
+  directionTo(to: GdVector2): GdVector2 {
+    return new GdVector2(to.x - this.x, to.y - this.y).normalized();
+  }
+
+  angle(): number {
+    return Math.fround(Math.atan2(this.y, this.x));
+  }
+
+  angleTo(to: GdVector2): number {
+    return Math.fround(Math.atan2(this.cross(to), this.dot(to)));
+  }
+
+  angleToPoint(to: GdVector2): number {
+    return new GdVector2(to.x - this.x, to.y - this.y).angle();
+  }
+
+  aspect(): number {
+    return Math.fround(this.x / this.y);
+  }
+
+  orthogonal(): GdVector2 {
+    return new GdVector2(this.y, -this.x);
+  }
+
+  rotated(angle: number): GdVector2 {
+    const a = Math.fround(angle);
+    const sine = Math.fround(Math.sin(a));
+    const cosi = Math.fround(Math.cos(a));
+    return new GdVector2(
+      Math.fround(Math.fround(this.x * cosi) - Math.fround(this.y * sine)),
+      Math.fround(Math.fround(this.x * sine) + Math.fround(this.y * cosi)),
+    );
+  }
+
+  reflect(normal: GdVector2): GdVector2 {
+    const scaled = normal.scale(2).scale(this.dot(normal));
+    return scaled.sub(this);
+  }
+
+  project(to: GdVector2): GdVector2 {
+    const ratio = Math.fround(this.dot(to) / to.lengthSquared());
+    return to.scale(ratio);
+  }
+
+  slide(normal: GdVector2): GdVector2 {
+    return this.sub(normal.scale(this.dot(normal)));
+  }
+
+  bounce(normal: GdVector2): GdVector2 {
+    return this.reflect(normal).negate();
+  }
+
+  limitLength(length = 1): GdVector2 {
+    const limit = Math.fround(length);
+    const current = this.length();
+    if (current > 0 && limit < current) {
+      return this.divScalar(current).scale(limit);
+    }
+    return this.copy();
+  }
+
+  moveToward(to: GdVector2, delta: number): GdVector2 {
+    const step = Math.fround(delta);
+    const difference = to.sub(this);
+    const length = difference.length();
+    if (length <= step || length < GD_FLOAT_CMP_EPSILON) {
+      return to.copy();
+    }
+    return this.add(difference.divScalar(length).scale(step));
+  }
+
+  posmod(modulus: number): GdVector2 {
+    return new GdVector2(gdFposmodF32(this.x, modulus), gdFposmodF32(this.y, modulus));
+  }
+
+  posmodv(modv: GdVector2): GdVector2 {
+    return new GdVector2(gdFposmodF32(this.x, modv.x), gdFposmodF32(this.y, modv.y));
   }
 
   lessThan(other: GdVector2): boolean {
@@ -587,6 +687,82 @@ export class GdVector3 {
   snappedf(step: number): GdVector3 {
     const value = Math.fround(step);
     return new GdVector3(gdSnappedf(this.x, value), gdSnappedf(this.y, value), gdSnappedf(this.z, value));
+  }
+
+  floor(): GdVector3 {
+    return new GdVector3(Math.floor(this.x), Math.floor(this.y), Math.floor(this.z));
+  }
+
+  ceil(): GdVector3 {
+    return new GdVector3(Math.ceil(this.x), Math.ceil(this.y), Math.ceil(this.z));
+  }
+
+  round(): GdVector3 {
+    return new GdVector3(gdFloatRound(this.x), gdFloatRound(this.y), gdFloatRound(this.z));
+  }
+
+  directionTo(to: GdVector3): GdVector3 {
+    return new GdVector3(to.x - this.x, to.y - this.y, to.z - this.z).normalized();
+  }
+
+  angleTo(to: GdVector3): number {
+    return Math.fround(Math.atan2(this.cross(to).length(), this.dot(to)));
+  }
+
+  signedAngleTo(to: GdVector3, axis: GdVector3): number {
+    const crossTo = this.cross(to);
+    const unsigned = Math.fround(Math.atan2(crossTo.length(), this.dot(to)));
+    const sign = crossTo.dot(axis);
+    return sign < 0 ? -unsigned : unsigned;
+  }
+
+  inverse(): GdVector3 {
+    return new GdVector3(1 / this.x, 1 / this.y, 1 / this.z);
+  }
+
+  reflect(normal: GdVector3): GdVector3 {
+    const scaled = normal.scale(2).scale(this.dot(normal));
+    return scaled.sub(this);
+  }
+
+  project(to: GdVector3): GdVector3 {
+    const ratio = Math.fround(this.dot(to) / to.lengthSquared());
+    return to.scale(ratio);
+  }
+
+  slide(normal: GdVector3): GdVector3 {
+    return this.sub(normal.scale(this.dot(normal)));
+  }
+
+  bounce(normal: GdVector3): GdVector3 {
+    return this.reflect(normal).negate();
+  }
+
+  limitLength(length = 1): GdVector3 {
+    const limit = Math.fround(length);
+    const current = this.length();
+    if (current > 0 && limit < current) {
+      return this.divScalar(current).scale(limit);
+    }
+    return this.copy();
+  }
+
+  moveToward(to: GdVector3, delta: number): GdVector3 {
+    const step = Math.fround(delta);
+    const difference = to.sub(this);
+    const length = difference.length();
+    if (length <= step || length < GD_FLOAT_CMP_EPSILON) {
+      return to.copy();
+    }
+    return this.add(difference.divScalar(length).scale(step));
+  }
+
+  posmod(modulus: number): GdVector3 {
+    return new GdVector3(gdFposmodF32(this.x, modulus), gdFposmodF32(this.y, modulus), gdFposmodF32(this.z, modulus));
+  }
+
+  posmodv(modv: GdVector3): GdVector3 {
+    return new GdVector3(gdFposmodF32(this.x, modv.x), gdFposmodF32(this.y, modv.y), gdFposmodF32(this.z, modv.z));
   }
 
   lessThan(other: GdVector3): boolean {
@@ -1063,6 +1239,44 @@ export class GdVector4 {
       gdSnappedf(this.y, value),
       gdSnappedf(this.z, value),
       gdSnappedf(this.w, value),
+    );
+  }
+
+  floor(): GdVector4 {
+    return new GdVector4(Math.floor(this.x), Math.floor(this.y), Math.floor(this.z), Math.floor(this.w));
+  }
+
+  ceil(): GdVector4 {
+    return new GdVector4(Math.ceil(this.x), Math.ceil(this.y), Math.ceil(this.z), Math.ceil(this.w));
+  }
+
+  round(): GdVector4 {
+    return new GdVector4(gdFloatRound(this.x), gdFloatRound(this.y), gdFloatRound(this.z), gdFloatRound(this.w));
+  }
+
+  directionTo(to: GdVector4): GdVector4 {
+    return new GdVector4(to.x - this.x, to.y - this.y, to.z - this.z, to.w - this.w).normalized();
+  }
+
+  inverse(): GdVector4 {
+    return new GdVector4(1 / this.x, 1 / this.y, 1 / this.z, 1 / this.w);
+  }
+
+  posmod(modulus: number): GdVector4 {
+    return new GdVector4(
+      gdFposmodF32(this.x, modulus),
+      gdFposmodF32(this.y, modulus),
+      gdFposmodF32(this.z, modulus),
+      gdFposmodF32(this.w, modulus),
+    );
+  }
+
+  posmodv(modv: GdVector4): GdVector4 {
+    return new GdVector4(
+      gdFposmodF32(this.x, modv.x),
+      gdFposmodF32(this.y, modv.y),
+      gdFposmodF32(this.z, modv.z),
+      gdFposmodF32(this.w, modv.w),
     );
   }
 
