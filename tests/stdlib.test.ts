@@ -28,6 +28,7 @@ import {
   gdStrToVar,
   gdVarToBytes,
   gdBytesToVar,
+  gdHashValue,
   gdVector3OctahedronDecode,
   gdJsonParse,
   gdJsonStringify,
@@ -1796,5 +1797,48 @@ describe("P29 variant binary serialization contracts", () => {
     expect(variantToPrint(gdBytesToVar(new GdPackedByteArray([1, 2])))).toBe("<null>");
     expect(variantToPrint(gdBytesToVar(new GdPackedByteArray()))).toBe("<null>");
     expect(variantToPrint(gdBytesToVar(new GdPackedByteArray([3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])))).toBe("0.0");
+  });
+});
+
+describe("P30 hash contracts", () => {
+  it("hashes primitives, math values and containers like Godot", () => {
+    expect(gdHashValue(null, "null")).toBe(0);
+    expect(gdHashValue(true, "bool")).toBe(1);
+    expect(gdHashValue(false, "bool")).toBe(0);
+    expect(gdHashValue(42, "int")).toBe(2136435707);
+    expect(gdHashValue(-7, "int")).toBe(2605947647);
+    expect(gdHashValue(1.5, "float")).toBe(3990958085);
+    expect(gdHashValue("", "String")).toBe(5381);
+    expect(gdHashValue("abc", "String")).toBe(193485963);
+    expect(gdHashValue("héllo 中文", "String")).toBe(2315938545);
+    expect(gdHashValue(new GdVector2(1, 2), "vector2")).toBe(4195279070);
+    expect(gdHashValue(new GdVector2i(1, 2), "vector2i")).toBe(1113364374);
+    expect(gdHashValue(new GdVector3(1, 2, 3), "vector3")).toBe(2596169709);
+    expect(gdHashValue(new GdVector3i(1, 2, 3), "vector3i")).toBe(293696066);
+    expect(gdHashValue(new GdVector4(1, 2, 3, 4), "vector4")).toBe(3873189715);
+    expect(gdHashValue(new GdVector4i(1, 2, 3, 4), "vector4i")).toBe(3206438488);
+    expect(gdHashValue(new GdRect2(1, 2, 3, 4), "rect2")).toBe(3873189715);
+    expect(gdHashValue(new GdRect2i(1, 2, 3, 4), "rect2i")).toBe(3206438488);
+    expect(gdHashValue(new GdColor(0.5, 0.25, 0.75, 1), "color")).toBe(3741507625);
+    expect(gdHashValue(new GdColor(0.5, 0.9, 0.75, 1), "color")).toBe(1866338441);
+    expect(gdHashValue(new GdPlane(1, 2, 3, 4), "plane")).toBe(3873189715);
+    expect(gdHashValue(new GdQuaternion(1, 2, 3, 4), "quaternion")).toBe(3873189715);
+    expect(gdHashValue(new GdArray([1, 2], "int"), "array:int")).toBe(4002157302);
+    expect(gdHashValue(new GdArray(["a", "b"], "String"), "array:String")).toBe(3977379819);
+    expect(gdHashValue(new GdArray([], "int"), "array:int")).toBe(4100093049);
+    expect(gdHashValue(new GdDict([["a", 1], ["b", 2]], "int"), "dict:String:int")).toBe(3047696024);
+    expect(gdHashValue(new GdDict([["b", 2], ["a", 1]], "int"), "dict:String:int")).toBe(3651836896);
+    expect(gdHashValue(new GdDict([], "int"), "dict:String:int")).toBe(2697048408);
+    expect(gdHashValue(new GdPackedByteArray([1, 2]), "packed:byte")).toBe(1731339993);
+    expect(gdHashValue(new GdPackedInt32Array([1, 2]), "packed:int32")).toBe(790755381);
+    expect(gdHashValue(new GdPackedInt32Array(), "packed:int32")).toBe(546098158);
+    expect(gdHashValue(new GdPackedFloat32Array([1.0, 2.0]), "packed:float32")).toBe(4195279070);
+    expect(gdHashValue(new GdPackedStringArray(["a", "b"]), "packed:string")).toBe(3002377273);
+    expect(gdHashValue(new GdPackedStringArray(), "packed:string")).toBe(133200997);
+    expect(gdHashValue(new GdPackedVector2Array([new GdVector2(1, 2)]), "packed:vector2")).toBe(4195279070);
+    expect(gdHashValue(new GdPackedColorArray([new GdColor(1, 0, 0, 1)]), "packed:color")).toBe(3403565064);
+    expect(gdHashValue(new GdPackedFloat64Array([1.5]), "packed:float64")).toBe(4108298986);
+    expect(gdHashValue(new GdPackedVector3Array([new GdVector3(1, 2, 3)]), "packed:vector3")).toBe(2596169709);
+    expect(gdHashValue(new GdPackedVector4Array([new GdVector4(1, 2, 3, 4)]), "packed:vector4")).toBe(3873189715);
   });
 });
