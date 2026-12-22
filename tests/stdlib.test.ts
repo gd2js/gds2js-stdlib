@@ -1431,3 +1431,40 @@ describe("P21 String encoding contracts", () => {
     expect(gdStringIsValidHexNumber("0Xff", true)).toBe(false);
   });
 });
+
+describe("P22 vector higher method contracts", () => {
+  it("supports dot, cross, normalized, approx checks and scalar variants", () => {
+    const v2 = new GdVector2(3, 4);
+    expect(v2.dot(new GdVector2(1, 2))).toBe(11);
+    expect(v2.cross(new GdVector2(1, 2))).toBe(2);
+    expect(v2.normalized().toPrintString()).toBe("(0.6, 0.8)");
+    expect(v2.isNormalized()).toBe(false);
+    expect(new GdVector2(1, 0).isNormalized()).toBe(true);
+    expect(v2.isEqualApprox(new GdVector2(3.000001, 4))).toBe(true);
+    expect(v2.isFinite()).toBe(true);
+    expect(new GdVector2(0, 0).isZeroApprox()).toBe(true);
+    expect(v2.lerp(new GdVector2(5, 0), 0.25).toPrintString()).toBe("(3.5, 3.0)");
+    expect(v2.clampf(0, 3.5).toPrintString()).toBe("(3.0, 3.5)");
+    expect(v2.maxf(2).toPrintString()).toBe("(3.0, 4.0)");
+    expect(v2.minf(2).toPrintString()).toBe("(2.0, 2.0)");
+    expect(new GdVector2(2.3, -2.7).snappedf(0.5).toPrintString()).toBe("(2.5, -2.5)");
+    const v3 = new GdVector3(1, 2, 3);
+    expect(v3.dot(new GdVector3(4, -5, 6))).toBe(12);
+    expect(v3.cross(new GdVector3(4, -5, 6)).toPrintString()).toBe("(27.0, 6.0, -13.0)");
+    expect(v3.normalized().length()).toBeCloseTo(1, 6);
+    expect(v3.isNormalized()).toBe(false);
+    expect(new GdVector3(1, 0, 0).isNormalized()).toBe(true);
+    expect(v3.lerp(new GdVector3(2, 4, 6), 0.5).toPrintString()).toBe("(1.5, 3.0, 4.5)");
+    expect(v3.clampf(0, 2.5).toPrintString()).toBe("(1.0, 2.0, 2.5)");
+    expect(new GdVector3(0, 0, 0).isZeroApprox()).toBe(true);
+    expect(new GdVector3(Number.NaN, 0, 0).isFinite()).toBe(false);
+    const v4 = new GdVector4(1, 2, 3, 4);
+    expect(v4.dot(new GdVector4(4, -5, 6, 1))).toBe(16);
+    expect(v4.normalized().length()).toBeCloseTo(1, 6);
+    expect(v4.isNormalized()).toBe(false);
+    expect(new GdVector4(1, 0, 0, 0).isNormalized()).toBe(true);
+    expect(v4.lerp(new GdVector4(2, 4, 6, 8), 0.25).toPrintString()).toBe("(1.25, 2.5, 3.75, 5.0)");
+    expect(v4.clampf(0, 2.5).toPrintString()).toBe("(1.0, 2.0, 2.5, 2.5)");
+    expect(new GdVector4(2.3, -2.7, 1.2, 0.3).snappedf(0.5).toPrintString()).toBe("(2.5, -2.5, 1.0, 0.5)");
+  });
+});

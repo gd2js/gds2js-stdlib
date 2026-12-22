@@ -38,6 +38,20 @@ function gdVector4LengthSquared(x: number, y: number, z: number, w: number): num
   return Math.fround(Math.fround(Math.fround(xx + yy) + zz) + ww);
 }
 
+function gdVector4Dot(left: GdVector4, right: GdVector4): number {
+  const xx = Math.fround(left.x * right.x);
+  const yy = Math.fround(left.y * right.y);
+  const zz = Math.fround(left.z * right.z);
+  const ww = Math.fround(left.w * right.w);
+  return Math.fround(Math.fround(Math.fround(xx + yy) + zz) + ww);
+}
+
+function gdFloatLerp(from: number, to: number, weight: number): number {
+  const difference = Math.fround(to - from);
+  const scaled = Math.fround(difference * weight);
+  return Math.fround(from + scaled);
+}
+
 export interface GdVectorLike {
   readonly x: number;
   readonly y: number;
@@ -144,6 +158,67 @@ export class GdVector2 {
 
   snapped(step: GdVector2): GdVector2 {
     return new GdVector2(gdSnappedf(this.x, step.x), gdSnappedf(this.y, step.y));
+  }
+
+  dot(other: GdVector2): number {
+    const xx = Math.fround(this.x * other.x);
+    const yy = Math.fround(this.y * other.y);
+    return Math.fround(xx + yy);
+  }
+
+  cross(other: GdVector2): number {
+    return Math.fround(Math.fround(this.x * other.y) - Math.fround(this.y * other.x));
+  }
+
+  normalized(): GdVector2 {
+    const lengthSquared = gdVector2LengthSquared(this.x, this.y);
+    if (lengthSquared === 0) {
+      return new GdVector2(0, 0);
+    }
+    const length = Math.fround(Math.sqrt(lengthSquared));
+    return new GdVector2(this.x / length, this.y / length);
+  }
+
+  isNormalized(): boolean {
+    return gdEqualApproxTolerance(this.lengthSquared(), 1, GD_FLOAT_CMP_EPSILON);
+  }
+
+  isEqualApprox(other: GdVector2): boolean {
+    return gdEqualApproxFloat(this.x, other.x) && gdEqualApproxFloat(this.y, other.y);
+  }
+
+  isFinite(): boolean {
+    return Number.isFinite(this.x) && Number.isFinite(this.y);
+  }
+
+  isZeroApprox(): boolean {
+    return Math.abs(this.x) < GD_FLOAT_CMP_EPSILON && Math.abs(this.y) < GD_FLOAT_CMP_EPSILON;
+  }
+
+  lerp(to: GdVector2, weight: number): GdVector2 {
+    const w = Math.fround(weight);
+    return new GdVector2(gdFloatLerp(this.x, to.x, w), gdFloatLerp(this.y, to.y, w));
+  }
+
+  clampf(minimum: number, maximum: number): GdVector2 {
+    const low = Math.fround(minimum);
+    const high = Math.fround(maximum);
+    return new GdVector2(gdMathClamp(this.x, low, high), gdMathClamp(this.y, low, high));
+  }
+
+  maxf(scalar: number): GdVector2 {
+    const value = Math.fround(scalar);
+    return new GdVector2(Math.max(this.x, value), Math.max(this.y, value));
+  }
+
+  minf(scalar: number): GdVector2 {
+    const value = Math.fround(scalar);
+    return new GdVector2(Math.min(this.x, value), Math.min(this.y, value));
+  }
+
+  snappedf(step: number): GdVector2 {
+    const value = Math.fround(step);
+    return new GdVector2(gdSnappedf(this.x, value), gdSnappedf(this.y, value));
   }
 
   lessThan(other: GdVector2): boolean {
@@ -441,6 +516,77 @@ export class GdVector3 {
 
   snapped(step: GdVector3): GdVector3 {
     return new GdVector3(gdSnappedf(this.x, step.x), gdSnappedf(this.y, step.y), gdSnappedf(this.z, step.z));
+  }
+
+  dot(other: GdVector3): number {
+    return gdVec3Dot(this, other);
+  }
+
+  cross(other: GdVector3): GdVector3 {
+    return gdVec3Cross(this, other);
+  }
+
+  normalized(): GdVector3 {
+    const lengthSquared = gdVector3LengthSquared(this.x, this.y, this.z);
+    if (lengthSquared === 0) {
+      return new GdVector3(0, 0, 0);
+    }
+    const length = Math.fround(Math.sqrt(lengthSquared));
+    return new GdVector3(this.x / length, this.y / length, this.z / length);
+  }
+
+  isNormalized(): boolean {
+    return gdEqualApproxTolerance(this.lengthSquared(), 1, GD_FLOAT_CMP_EPSILON);
+  }
+
+  isEqualApprox(other: GdVector3): boolean {
+    return gdEqualApproxFloat(this.x, other.x) && gdEqualApproxFloat(this.y, other.y) && gdEqualApproxFloat(this.z, other.z);
+  }
+
+  isFinite(): boolean {
+    return Number.isFinite(this.x) && Number.isFinite(this.y) && Number.isFinite(this.z);
+  }
+
+  isZeroApprox(): boolean {
+    return (
+      Math.abs(this.x) < GD_FLOAT_CMP_EPSILON &&
+      Math.abs(this.y) < GD_FLOAT_CMP_EPSILON &&
+      Math.abs(this.z) < GD_FLOAT_CMP_EPSILON
+    );
+  }
+
+  lerp(to: GdVector3, weight: number): GdVector3 {
+    const w = Math.fround(weight);
+    return new GdVector3(
+      gdFloatLerp(this.x, to.x, w),
+      gdFloatLerp(this.y, to.y, w),
+      gdFloatLerp(this.z, to.z, w),
+    );
+  }
+
+  clampf(minimum: number, maximum: number): GdVector3 {
+    const low = Math.fround(minimum);
+    const high = Math.fround(maximum);
+    return new GdVector3(
+      gdMathClamp(this.x, low, high),
+      gdMathClamp(this.y, low, high),
+      gdMathClamp(this.z, low, high),
+    );
+  }
+
+  maxf(scalar: number): GdVector3 {
+    const value = Math.fround(scalar);
+    return new GdVector3(Math.max(this.x, value), Math.max(this.y, value), Math.max(this.z, value));
+  }
+
+  minf(scalar: number): GdVector3 {
+    const value = Math.fround(scalar);
+    return new GdVector3(Math.min(this.x, value), Math.min(this.y, value), Math.min(this.z, value));
+  }
+
+  snappedf(step: number): GdVector3 {
+    const value = Math.fround(step);
+    return new GdVector3(gdSnappedf(this.x, value), gdSnappedf(this.y, value), gdSnappedf(this.z, value));
   }
 
   lessThan(other: GdVector3): boolean {
@@ -825,6 +971,98 @@ export class GdVector4 {
       gdSnappedf(this.y, step.y),
       gdSnappedf(this.z, step.z),
       gdSnappedf(this.w, step.w),
+    );
+  }
+
+  dot(other: GdVector4): number {
+    return gdVector4Dot(this, other);
+  }
+
+  normalized(): GdVector4 {
+    const lengthSquared = gdVector4LengthSquared(this.x, this.y, this.z, this.w);
+    if (lengthSquared === 0) {
+      return new GdVector4(0, 0, 0, 0);
+    }
+    const length = Math.fround(Math.sqrt(lengthSquared));
+    return new GdVector4(this.x / length, this.y / length, this.z / length, this.w / length);
+  }
+
+  isNormalized(): boolean {
+    return gdEqualApproxTolerance(this.lengthSquared(), 1, GD_FLOAT_CMP_EPSILON);
+  }
+
+  isEqualApprox(other: GdVector4): boolean {
+    return (
+      gdEqualApproxFloat(this.x, other.x) &&
+      gdEqualApproxFloat(this.y, other.y) &&
+      gdEqualApproxFloat(this.z, other.z) &&
+      gdEqualApproxFloat(this.w, other.w)
+    );
+  }
+
+  isFinite(): boolean {
+    return (
+      Number.isFinite(this.x) && Number.isFinite(this.y) && Number.isFinite(this.z) && Number.isFinite(this.w)
+    );
+  }
+
+  isZeroApprox(): boolean {
+    return (
+      Math.abs(this.x) < GD_FLOAT_CMP_EPSILON &&
+      Math.abs(this.y) < GD_FLOAT_CMP_EPSILON &&
+      Math.abs(this.z) < GD_FLOAT_CMP_EPSILON &&
+      Math.abs(this.w) < GD_FLOAT_CMP_EPSILON
+    );
+  }
+
+  lerp(to: GdVector4, weight: number): GdVector4 {
+    const w = Math.fround(weight);
+    return new GdVector4(
+      gdFloatLerp(this.x, to.x, w),
+      gdFloatLerp(this.y, to.y, w),
+      gdFloatLerp(this.z, to.z, w),
+      gdFloatLerp(this.w, to.w, w),
+    );
+  }
+
+  clampf(minimum: number, maximum: number): GdVector4 {
+    const low = Math.fround(minimum);
+    const high = Math.fround(maximum);
+    return new GdVector4(
+      gdMathClamp(this.x, low, high),
+      gdMathClamp(this.y, low, high),
+      gdMathClamp(this.z, low, high),
+      gdMathClamp(this.w, low, high),
+    );
+  }
+
+  maxf(scalar: number): GdVector4 {
+    const value = Math.fround(scalar);
+    return new GdVector4(
+      Math.max(this.x, value),
+      Math.max(this.y, value),
+      Math.max(this.z, value),
+      Math.max(this.w, value),
+    );
+  }
+
+  minf(scalar: number): GdVector4 {
+    const value = Math.fround(scalar);
+    return new GdVector4(
+      Math.min(this.x, value),
+      Math.min(this.y, value),
+      Math.min(this.z, value),
+      Math.min(this.w, value),
+    );
+  }
+
+  snappedf(step: number): GdVector4 {
+    const value = Math.fround(step);
+    return new GdVector4(
+      gdSnappedf(this.x, value),
+      gdSnappedf(this.y, value),
+      gdSnappedf(this.z, value),
+      gdSnappedf(this.w, value),
     );
   }
 
