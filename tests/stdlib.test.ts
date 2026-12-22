@@ -33,6 +33,7 @@ import {
   gdTimeTimeDictFromUnix,
   gdTimeTimeStringFromUnix,
   gdTimeUnixFromDatetimeDict,
+  gdStringFormat,
   gdTimeZoneFromSystem,
   variantInt,
   variantToPrint,
@@ -1344,5 +1345,35 @@ describe("P19 hash contracts", () => {
     expect(gdFileSha256Text(host, "res://a.txt")).toBe("b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
     expect(gdFileSha256Text(host, "res://utf.txt")).toBe(gdStringSha256Text("héllo 中文\n"));
     expect(gdFileMd5Text(host, "res://missing.txt")).toBe("");
+  });
+});
+
+describe("P20 String.format contracts", () => {
+  it("formats arrays and dictionaries like Godot", () => {
+    const strs = new GdArray(["a", "b", "c"], "String");
+    expect(gdStringFormat("{0} {1} {2}", strs)).toBe("a b c");
+    expect(gdStringFormat("{} {} {}", strs, "{}")).toBe("a b c");
+    expect(gdStringFormat("[{_}]", strs, "[{_}]")).toBe("[{_}]");
+    expect(gdStringFormat("[{0}]", strs, "[{_}]")).toBe("a");
+    expect(gdStringFormat("{2}-{0}", strs)).toBe("c-a");
+    expect(gdStringFormat("no placeholder", strs)).toBe("no placeholder");
+    const ints = new GdArray([2, -7], "int");
+    expect(gdStringFormat("int {0} {1}", ints)).toBe("int 2 -7");
+    const floats = new GdArray([0.1, 2.0, -1.5, 1000000.0], "float");
+    expect(gdStringFormat("{0} {1} {2} {3}", floats)).toBe("0.1 2.0 -1.5 1000000.0");
+    const bools = new GdArray([true, false], "bool");
+    expect(gdStringFormat("{0} {1}", bools)).toBe("true false");
+    const names = new GdDict([["name", "Bob"], ["city", "Tokyo"]], "String");
+    expect(gdStringFormat("hi {name} in {city} / {name}", names)).toBe("hi Bob in Tokyo / Bob");
+    expect(gdStringFormat("custom {a}", names, "[{_}]")).toBe("custom {a}");
+    const nums = new GdDict([["x", 7], ["y", 30]], "int");
+    expect(gdStringFormat("{x}/{y} no {z}", nums)).toBe("7/30 no {z}");
+    const fnums = new GdDict([["v", 2.5], ["w", 2.0]], "float");
+    expect(gdStringFormat("{v}|{w}", fnums)).toBe("2.5|2.0");
+    const intKeys = new GdDict([[0, "zero"], [1, "one"]], "String");
+    expect(gdStringFormat("{0}-{1}", intKeys)).toBe("zero-one");
+    const single = new GdArray(["z"], "String");
+    expect(gdStringFormat("{0}", single)).toBe("z");
+    expect(gdStringFormat("{0}", single, "{}")).toBe("{0}");
   });
 });
