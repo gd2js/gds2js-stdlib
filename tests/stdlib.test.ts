@@ -167,6 +167,10 @@ import {
   gdStringIsValidAsciiIdentifier,
   gdStringIsValidHtmlColor,
   gdStringUriFileDecode,
+  gdStringCaseCompareTo,
+  gdStringNaturalCompare,
+  gdStringIsValidUnicodeIdentifier,
+  gdStringIsValidIpAddress,
   gdStringUriDecode,
   gdStringUriEncode,
   gdStringMd5Bytes,
@@ -2120,5 +2124,60 @@ describe("P35 string path and validator contracts", () => {
     expect(gdStringUriFileDecode("a%2fb")).toBe("a2fb");
     expect(gdStringUriFileDecode("a+b")).toBe("a+b");
     expect(gdStringUriFileDecode("a%zzb")).toBe("a%zzb");
+  });
+});
+
+describe("P36 string comparison and validator contracts", () => {
+  it("compares strings and validates unicode identifiers and IP addresses", () => {
+    expect(gdStringCaseCompareTo("abc", "abd", false)).toBe(-1);
+    expect(gdStringCaseCompareTo("abc", "abc", false)).toBe(0);
+    expect(gdStringCaseCompareTo("a", "", false)).toBe(1);
+    expect(gdStringCaseCompareTo("A", "a", false)).toBe(-1);
+    expect(gdStringCaseCompareTo("A", "a", true)).toBe(0);
+    expect(gdStringCaseCompareTo("a10", "a2", false)).toBe(-1);
+    expect(gdStringNaturalCompare("abc", "abd", false, false)).toBe(-1);
+    expect(gdStringNaturalCompare("A", "a", false, false)).toBe(-1);
+    expect(gdStringNaturalCompare("A", "a", true, false)).toBe(0);
+    expect(gdStringNaturalCompare("a10", "a2", false, false)).toBe(1);
+    expect(gdStringNaturalCompare("a01", "a1", false, false)).toBe(0);
+    expect(gdStringNaturalCompare("a.b", "a", false, false)).toBe(1);
+    expect(gdStringNaturalCompare("_a", "a", false, false)).toBe(-1);
+    expect(gdStringNaturalCompare("_a", "a", true, false)).toBe(1);
+    expect(gdStringNaturalCompare("_a", "a", false, true)).toBe(-1);
+    expect(gdStringNaturalCompare("_a", "a", true, true)).toBe(-1);
+    expect(gdStringNaturalCompare("a_b", "ab", true, true)).toBe(1);
+    expect(gdStringNaturalCompare("file2", "file10", false, false)).toBe(-1);
+    expect(gdStringNaturalCompare("File10", "file2", true, false)).toBe(1);
+    expect(gdStringNaturalCompare("File10", "file2", false, true)).toBe(-1);
+    expect(gdStringIsValidUnicodeIdentifier("$a")).toBe(false);
+    expect(gdStringIsValidUnicodeIdentifier("_a")).toBe(true);
+    expect(gdStringIsValidUnicodeIdentifier("é")).toBe(true);
+    expect(gdStringIsValidUnicodeIdentifier("中")).toBe(true);
+    expect(gdStringIsValidUnicodeIdentifier("a1")).toBe(true);
+    expect(gdStringIsValidUnicodeIdentifier("1a")).toBe(false);
+    expect(gdStringIsValidUnicodeIdentifier("a\u0301")).toBe(true);
+    expect(gdStringIsValidUnicodeIdentifier("😀")).toBe(false);
+    expect(gdStringIsValidUnicodeIdentifier("a-b")).toBe(false);
+    expect(gdStringIsValidUnicodeIdentifier("A_b")).toBe(true);
+    expect(gdStringIsValidUnicodeIdentifier("Ωmega")).toBe(true);
+    expect(gdStringIsValidIpAddress("0.0.0.0")).toBe(true);
+    expect(gdStringIsValidIpAddress("1.2.3.4")).toBe(true);
+    expect(gdStringIsValidIpAddress("01.2.3.4")).toBe(true);
+    expect(gdStringIsValidIpAddress("1.2.3.4.5")).toBe(false);
+    expect(gdStringIsValidIpAddress(" 1.2.3.4")).toBe(false);
+    expect(gdStringIsValidIpAddress("255.255.255.255")).toBe(true);
+    expect(gdStringIsValidIpAddress("256.0.0.1")).toBe(false);
+    expect(gdStringIsValidIpAddress("1.2.3")).toBe(false);
+    expect(gdStringIsValidIpAddress("::")).toBe(true);
+    expect(gdStringIsValidIpAddress("::1")).toBe(true);
+    expect(gdStringIsValidIpAddress("fe80::1")).toBe(true);
+    expect(gdStringIsValidIpAddress("2001:db8::1")).toBe(true);
+    expect(gdStringIsValidIpAddress("::ffff:192.0.2.1")).toBe(true);
+    expect(gdStringIsValidIpAddress("1:2:3:4:5:6:7:8")).toBe(true);
+    expect(gdStringIsValidIpAddress("1:2:3:4:5:6:7:8:9")).toBe(false);
+    expect(gdStringIsValidIpAddress("gggg::1")).toBe(false);
+    expect(gdStringIsValidIpAddress("1::2::3")).toBe(false);
+    expect(gdStringIsValidIpAddress("::ffff:999.1.1.1")).toBe(false);
+    expect(gdStringIsValidIpAddress("fe80::1%eth0")).toBe(false);
   });
 });

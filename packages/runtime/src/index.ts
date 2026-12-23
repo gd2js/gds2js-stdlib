@@ -3221,6 +3221,337 @@ export function gdStringUriFileDecode(value: string): string {
   return gdDecodeUtf8(out);
 }
 
+const GD_UNICODE_ID_START = /^\p{ID_Start}$/u;
+const GD_UNICODE_ID_CONTINUE = /^\p{ID_Continue}$/u;
+
+function gdFoldUpperPoint(point: number): number {
+  const text = gdCodePointToString(point).toUpperCase();
+  return text.length === 0 ? point : (text.codePointAt(0) ?? point);
+}
+
+function gdStringCaseCompare(value: string, other: string, caseInsensitive: boolean): number {
+  const left = gdStringCodePoints(value);
+  const right = gdStringCodePoints(other);
+  if (left.length === 0 && right.length === 0) {
+    return 0;
+  }
+  if (left.length === 0) {
+    return -1;
+  }
+  if (right.length === 0) {
+    return 1;
+  }
+  let index = 0;
+  for (;;) {
+    const a = index < left.length ? (left[index] ?? 0) : 0;
+    const b = index < right.length ? (right[index] ?? 0) : 0;
+    if (a === 0 && b === 0) {
+      return 0;
+    }
+    if (a === 0) {
+      return -1;
+    }
+    if (b === 0) {
+      return 1;
+    }
+    const ac = caseInsensitive ? gdFoldUpperPoint(a) : a;
+    const bc = caseInsensitive ? gdFoldUpperPoint(b) : b;
+    if (ac < bc) {
+      return -1;
+    }
+    if (ac > bc) {
+      return 1;
+    }
+    index += 1;
+  }
+}
+
+function gdIsAsciiDigitPoint(point: number): boolean {
+  return point >= 0x30 && point <= 0x39;
+}
+
+class GdPointCursor {
+  readonly points: readonly number[];
+  position: number;
+
+  constructor(points: readonly number[]) {
+    this.points = points;
+    this.position = 0;
+  }
+
+  at(index = this.position): number {
+    return index >= 0 && index < this.points.length ? (this.points[index] ?? 0) : 0;
+  }
+
+  done(index = this.position): boolean {
+    return index >= this.points.length;
+  }
+}
+
+function gdNaturalCmpCommon(thisCursor: GdPointCursor, thatCursor: GdPointCursor): number {
+  let thisSub = thisCursor.position;
+  let thatSub = thatCursor.position;
+  while (gdIsAsciiDigitPoint(thisCursor.at())) {
+    thisCursor.position += 1;
+  }
+  while (gdIsAsciiDigitPoint(thatCursor.at())) {
+    thatCursor.position += 1;
+  }
+  while (thisCursor.at(thisSub) === 0x30) {
+    thisSub += 1;
+  }
+  while (thatCursor.at(thatSub) === 0x30) {
+    thatSub += 1;
+  }
+  const thisLen = thisCursor.position - thisSub;
+  const thatLen = thatCursor.position - thatSub;
+  if (thisLen < thatLen) {
+    return -1;
+  }
+  if (thisLen > thatLen) {
+    return 1;
+  }
+  while (thisSub !== thisCursor.position && thatSub !== thatCursor.position) {
+    const a = thisCursor.at(thisSub);
+    const b = thatCursor.at(thatSub);
+    if (a < b) {
+      return -1;
+    }
+    if (a > b) {
+      return 1;
+    }
+    thisSub += 1;
+    thatSub += 1;
+  }
+  return 0;
+}
+
+function gdFileComparePrefix(a: GdPointCursor, b: GdPointCursor): number {
+  while ((a.at() === 0x5f && !b.done()) || (!a.done() && b.at() === 0x5f)) {
+    if (a.at() !== 0x5f) {
+      return a.at() === 0x2e ? -1 : 1;
+    }
+    if (b.at() !== 0x5f) {
+      return b.at() === 0x2e ? 1 : -1;
+    }
+    a.position += 1;
+    b.position += 1;
+  }
+  return 0;
+}
+
+export function gdStringNaturalCompare(value: string, other: string, caseInsensitive: boolean, fileOrdering: boolean): number {
+  if (fileOrdering) {
+    const a = new GdPointCursor(gdStringCodePoints(value));
+    const b = new GdPointCursor(gdStringCodePoints(other));
+    const prefixResult = gdFileComparePrefix(a, b);
+    if (prefixResult !== 0) {
+      return prefixResult;
+    }
+    return gdNaturalComparePoints(a, b, caseInsensitive);
+  }
+  const a = new GdPointCursor(gdStringCodePoints(value));
+  const b = new GdPointCursor(gdStringCodePoints(other));
+  return gdNaturalComparePoints(a, b, caseInsensitive);
+}
+
+function gdNaturalComparePoints(startA: GdPointCursor, startB: GdPointCursor, caseInsensitive: boolean): number {
+  const a = new GdPointCursor(startA.points);
+  const b = new GdPointCursor(startB.points);
+  a.position = startA.position;
+  b.position = startB.position;
+  while (a.at() === 0x2e || b.at() === 0x2e) {
+    const ac = a.at();
+    a.position += 1;
+    if (ac !== 0x2e) {
+      return 1;
+    }
+    const bc = b.at();
+    b.position += 1;
+    if (bc !== 0x2e) {
+      return -1;
+    }
+    if (b.done()) {
+      return 1;
+    }
+    if (a.done()) {
+      return -1;
+    }
+  }
+  while (!a.done()) {
+    if (b.done()) {
+      return 1;
+    }
+    if (gdIsAsciiDigitPoint(a.at())) {
+      if (!gdIsAsciiDigitPoint(b.at())) {
+        return -1;
+      }
+      const ret = gdNaturalCmpCommon(a, b);
+      if (ret !== 0) {
+        return ret;
+      }
+    } else if (gdIsAsciiDigitPoint(b.at())) {
+      return 1;
+    } else {
+      const ac = caseInsensitive ? gdFoldUpperPoint(a.at()) : a.at();
+      const bc = caseInsensitive ? gdFoldUpperPoint(b.at()) : b.at();
+      if (ac < bc) {
+        return -1;
+      }
+      if (ac > bc) {
+        return 1;
+      }
+      a.position += 1;
+      b.position += 1;
+    }
+  }
+  if (!b.done()) {
+    return -1;
+  }
+  return 0;
+}
+
+export function gdStringCaseCompareTo(value: string, other: string, caseInsensitive: boolean): number {
+  return gdStringCaseCompare(value, other, caseInsensitive);
+}
+
+export function gdStringIsValidUnicodeIdentifier(value: string): boolean {
+  const points = gdStringCodePoints(value);
+  if (points.length === 0) {
+    return false;
+  }
+  const first = points[0] ?? 0;
+  if (first !== 0x5f && !GD_UNICODE_ID_START.test(gdCodePointToString(first))) {
+    return false;
+  }
+  for (let index = 1; index < points.length; index += 1) {
+    const point = points[index] ?? 0;
+    if (point !== 0x5f && !GD_UNICODE_ID_CONTINUE.test(gdCodePointToString(point))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function gdParseIpv4From(value: string, start: number): boolean {
+  const length = value.length;
+  let cur = 0;
+  let next = 0;
+  let parsed = false;
+  for (let index = start; index < length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code === 0x2e) {
+      if (!parsed) {
+        return false;
+      }
+      parsed = false;
+      next = 0;
+      cur += 1;
+      if (cur > 3) {
+        return false;
+      }
+    } else if (code >= 0x30 && code <= 0x39) {
+      parsed = true;
+      next = next * 10 + (code - 0x30);
+      if (next > 255) {
+        return false;
+      }
+    } else {
+      return false;
+    }
+  }
+  if (!parsed) {
+    return false;
+  }
+  return parsed && cur === 3;
+}
+
+function gdParseIpv6(value: string): boolean {
+  const length = value.length;
+  const fields = [0, 0, 0, 0, 0, 0, 0, 0];
+  let cur = 0;
+  let shift = -1;
+  for (let i = 0; i < length; i += 1) {
+    for (let j = i; j < length; j += 1) {
+      const code = value.charCodeAt(j);
+      if (code === 0x3a) {
+        if (j + 1 === length) {
+          return false;
+        }
+        if (value.charCodeAt(j + 1) === 0x3a) {
+          if (shift > -1) {
+            return false;
+          } else if (j === 0) {
+            shift = cur;
+          } else {
+            shift = cur + 1;
+          }
+          j += 1;
+        } else if (i === j) {
+          return false;
+        }
+        i = j;
+        break;
+      }
+      if (j - i > 3) {
+        return false;
+      }
+      if (code >= 0x30 && code <= 0x39) {
+        fields[cur] = (((fields[cur] ?? 0) << 4) | (code - 0x30)) & 0xffff;
+      } else if (code >= 0x61 && code <= 0x66) {
+        fields[cur] = (((fields[cur] ?? 0) << 4) | (10 + code - 0x61)) & 0xffff;
+      } else if (code >= 0x41 && code <= 0x46) {
+        fields[cur] = (((fields[cur] ?? 0) << 4) | (10 + code - 0x41)) & 0xffff;
+      } else if (code === 0x2e) {
+        if (cur < 1 || (fields[cur - 1] ?? 0) !== 0xffff) {
+          return false;
+        }
+        if (shift < 0 && cur !== 6) {
+          return false;
+        }
+        fields[cur] = 0;
+        fields[cur - 1] = 0;
+        while (cur > 0) {
+          cur -= 1;
+          if ((fields[cur] ?? 0) !== 0) {
+            return false;
+          }
+        }
+        fields[5] = 0xffff;
+        return gdParseIpv4From(value, i);
+      } else {
+        return false;
+      }
+      if (j + 1 === length) {
+        i = j;
+      }
+    }
+    const current = fields[cur] ?? 0;
+    fields[cur] = ((current & 0xff) << 8) | ((current >>> 8) & 0xff);
+    cur += 1;
+    if (cur > 8 || (cur === 8 && i + 1 !== length)) {
+      return false;
+    }
+  }
+  if (shift < 0) {
+    return cur === 8;
+  }
+  if (shift > 7) {
+    return false;
+  }
+  return true;
+}
+
+export function gdStringIsValidIpAddress(value: string): boolean {
+  if (value.length < 40 && value.includes(":")) {
+    return gdParseIpv6(value);
+  }
+  if (value.length < 16) {
+    return gdParseIpv4From(value, 0);
+  }
+  return false;
+}
+
 export function gdStringUnicodeAt(value: string, at: number): number {
   if (at < 0 || at >= value.length) {
     throw new RangeError("String.unicode_at index out of range");
