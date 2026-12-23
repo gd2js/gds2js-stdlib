@@ -21,7 +21,17 @@ export type Variant =
   | { readonly kind: "string"; readonly value: string }
   | { readonly kind: "bool"; readonly value: boolean }
   | { readonly kind: "null" }
+  | { readonly kind: "vector2"; readonly value: GdVector2 }
+  | { readonly kind: "vector2i"; readonly value: GdVector2i }
   | { readonly kind: "vector3"; readonly value: GdVector3 }
+  | { readonly kind: "vector3i"; readonly value: GdVector3i }
+  | { readonly kind: "vector4"; readonly value: GdVector4 }
+  | { readonly kind: "vector4i"; readonly value: GdVector4i }
+  | { readonly kind: "rect2"; readonly value: GdRect2 }
+  | { readonly kind: "rect2i"; readonly value: GdRect2i }
+  | { readonly kind: "color"; readonly value: GdColor }
+  | { readonly kind: "plane"; readonly value: GdPlane }
+  | { readonly kind: "quaternion"; readonly value: GdQuaternion }
   | { readonly kind: "array"; readonly value: GdArray }
   | { readonly kind: "dict"; readonly value: GdDict }
   | {
@@ -983,6 +993,73 @@ function gdVariantFloatText(value: number): string {
   return result;
 }
 
+function gdFloat32SciText(value: number): string {
+  const f = Math.fround(value);
+  if (Number.isNaN(f)) {
+    return "nan";
+  }
+  if (f === Number.POSITIVE_INFINITY) {
+    return "inf";
+  }
+  if (f === Number.NEGATIVE_INFINITY) {
+    return "-inf";
+  }
+  if (f === 0) {
+    return "0";
+  }
+  const negative = f < 0;
+  const abs = negative ? -f : f;
+  let chosen = "";
+  for (let precision = 1; precision <= 9; precision += 1) {
+    const candidate = abs.toPrecision(precision);
+    if (Math.fround(Number(candidate)) === abs) {
+      chosen = candidate;
+      break;
+    }
+  }
+  if (chosen.length === 0) {
+    chosen = abs.toPrecision(9);
+  }
+  let mantissa = chosen;
+  let exponentPart = 0;
+  const eIndex = chosen.indexOf("e");
+  if (eIndex >= 0) {
+    mantissa = chosen.slice(0, eIndex);
+    exponentPart = Number(chosen.slice(eIndex + 1));
+  }
+  const dotIndex = mantissa.indexOf(".");
+  const intPart = dotIndex >= 0 ? mantissa.slice(0, dotIndex) : mantissa;
+  const fracPart = dotIndex >= 0 ? mantissa.slice(dotIndex + 1) : "";
+  let digits = intPart + fracPart;
+  let leadingZeros = 0;
+  while (leadingZeros < digits.length - 1 && digits.charAt(leadingZeros) === "0") {
+    leadingZeros += 1;
+  }
+  digits = digits.slice(leadingZeros);
+  while (digits.length > 1 && digits.charAt(digits.length - 1) === "0") {
+    digits = digits.slice(0, digits.length - 1);
+  }
+  const decimalExponent = intPart.length - 1 - leadingZeros + exponentPart;
+  let body: string;
+  if (decimalExponent < -4 || decimalExponent >= 15) {
+    const head = digits.charAt(0);
+    const tail = digits.slice(1);
+    const exponentSign = decimalExponent < 0 ? "-" : "+";
+    let exponentDigits = String(Math.abs(decimalExponent));
+    while (exponentDigits.length < 2) {
+      exponentDigits = "0" + exponentDigits;
+    }
+    body = (tail.length > 0 ? head + "." + tail : head) + "e" + exponentSign + exponentDigits;
+  } else if (decimalExponent >= digits.length - 1) {
+    body = digits + "0".repeat(decimalExponent - (digits.length - 1));
+  } else if (decimalExponent >= 0) {
+    body = digits.slice(0, decimalExponent + 1) + "." + digits.slice(decimalExponent + 1);
+  } else {
+    body = "0." + "0".repeat(-decimalExponent - 1) + digits;
+  }
+  return negative ? "-" + body : body;
+}
+
 function gdEscapeMultiline(value: string): string {
   let escaped = value.split("\\").join("\\\\");
   escaped = escaped.split('"').join('\\"');
@@ -994,10 +1071,74 @@ function gdVarTypeName(kind: string): string {
   if (kind === "int") return "int";
   if (kind === "float") return "float";
   if (kind === "bool") return "bool";
+  if (kind === "vector2") return "Vector2";
+  if (kind === "vector2i") return "Vector2i";
+  if (kind === "vector3") return "Vector3";
+  if (kind === "vector3i") return "Vector3i";
+  if (kind === "vector4") return "Vector4";
+  if (kind === "vector4i") return "Vector4i";
+  if (kind === "rect2") return "Rect2";
+  if (kind === "rect2i") return "Rect2i";
+  if (kind === "color") return "Color";
+  if (kind === "plane") return "Plane";
+  if (kind === "quaternion") return "Quaternion";
   return "Variant";
 }
 
-function gdVarFormatByKind(kind: string, item: GdElement): string {
+function gdVarFormatMath(kind: string, value: unknown): string | undefined {
+  const f = gdFloat32SciText;
+  if (kind === "vector2") {
+    const v = value as GdVector2;
+    return `Vector2(${f(v.x)}, ${f(v.y)})`;
+  }
+  if (kind === "vector2i") {
+    const v = value as GdVector2i;
+    return `Vector2i(${v.x}, ${v.y})`;
+  }
+  if (kind === "vector3") {
+    const v = value as GdVector3;
+    return `Vector3(${f(v.x)}, ${f(v.y)}, ${f(v.z)})`;
+  }
+  if (kind === "vector3i") {
+    const v = value as GdVector3i;
+    return `Vector3i(${v.x}, ${v.y}, ${v.z})`;
+  }
+  if (kind === "vector4") {
+    const v = value as GdVector4;
+    return `Vector4(${f(v.x)}, ${f(v.y)}, ${f(v.z)}, ${f(v.w)})`;
+  }
+  if (kind === "vector4i") {
+    const v = value as GdVector4i;
+    return `Vector4i(${v.x}, ${v.y}, ${v.z}, ${v.w})`;
+  }
+  if (kind === "rect2") {
+    const r = value as GdRect2;
+    const position = r.getPosition();
+    const size = r.getSize();
+    return `Rect2(${f(position.x)}, ${f(position.y)}, ${f(size.x)}, ${f(size.y)})`;
+  }
+  if (kind === "rect2i") {
+    const r = value as GdRect2i;
+    const position = r.getPosition();
+    const size = r.getSize();
+    return `Rect2i(${position.x}, ${position.y}, ${size.x}, ${size.y})`;
+  }
+  if (kind === "color") {
+    const c = value as GdColor;
+    return `Color(${f(c.r)}, ${f(c.g)}, ${f(c.b)}, ${f(c.a)})`;
+  }
+  if (kind === "plane") {
+    const p = value as GdPlane;
+    return `Plane(${f(p.normal.x)}, ${f(p.normal.y)}, ${f(p.normal.z)}, ${f(p.d)})`;
+  }
+  if (kind === "quaternion") {
+    const q = value as GdQuaternion;
+    return `Quaternion(${f(q.x)}, ${f(q.y)}, ${f(q.z)}, ${f(q.w)})`;
+  }
+  return undefined;
+}
+
+function gdVarFormatByKind(kind: string, item: unknown): string {
   if (kind === "int") {
     return gdFormatInt(item as number);
   }
@@ -1015,14 +1156,18 @@ function gdVarFormatByKind(kind: string, item: GdElement): string {
   }
   if (kind === "Variant") {
     if (item !== null && typeof item === "object" && "kind" in item) {
-      return variantToPrint(item);
+      return variantToPrint(item as Variant);
     }
-    return gdValueToPrint(item);
+    return gdValueToPrint(item as GdElement);
   }
-  return gdValueToPrint(item);
+  const mathText = gdVarFormatMath(kind, item);
+  if (mathText !== undefined) {
+    return mathText;
+  }
+  return gdValueToPrint(item as GdElement);
 }
 
-export function gdVarToStr(value: GdElement, kindSpec: string): string {
+export function gdVarToStr(value: unknown, kindSpec: string): string {
   if (kindSpec === "int") {
     return gdFormatInt(value as number);
   }
@@ -1280,6 +1425,60 @@ class GdVarParser {
       if (word === "null") return { kind: "null" };
       if (word === "true") return { kind: "bool", value: true };
       if (word === "false") return { kind: "bool", value: false };
+      const mathKinds: Readonly<Record<string, string>> = {
+        Vector2: "vector2",
+        Vector2i: "vector2i",
+        Vector3: "vector3",
+        Vector3i: "vector3i",
+        Vector4: "vector4",
+        Vector4i: "vector4i",
+        Rect2: "rect2",
+        Rect2i: "rect2i",
+        Color: "color",
+        Plane: "plane",
+        Quaternion: "quaternion",
+      };
+      const mathKind = mathKinds[word];
+      if (mathKind !== undefined) {
+        this.skipWhitespace();
+        if (this.peek() !== "(") return undefined;
+        this.position += 1;
+        const numbers: number[] = [];
+        for (;;) {
+          const argument = this.parseValue();
+          if (argument === undefined) return undefined;
+          if (argument.kind === "int" || argument.kind === "float") {
+            numbers.push(argument.value);
+          } else {
+            return undefined;
+          }
+          this.skipWhitespace();
+          const next = this.peek();
+          if (next === ",") {
+            this.position += 1;
+            continue;
+          }
+          if (next === ")") {
+            this.position += 1;
+            break;
+          }
+          return undefined;
+        }
+        const expected = mathKind === "vector2" || mathKind === "vector2i" ? 2 : mathKind === "vector3" || mathKind === "vector3i" ? 3 : 4;
+        if (numbers.length !== expected) return undefined;
+        const n = (index: number): number => numbers[index] ?? 0;
+        if (mathKind === "vector2") return { kind: "vector2", value: new GdVector2(n(0), n(1)) };
+        if (mathKind === "vector2i") return { kind: "vector2i", value: new GdVector2i(n(0), n(1)) };
+        if (mathKind === "vector3") return { kind: "vector3", value: new GdVector3(n(0), n(1), n(2)) };
+        if (mathKind === "vector3i") return { kind: "vector3i", value: new GdVector3i(n(0), n(1), n(2)) };
+        if (mathKind === "vector4") return { kind: "vector4", value: new GdVector4(n(0), n(1), n(2), n(3)) };
+        if (mathKind === "vector4i") return { kind: "vector4i", value: new GdVector4i(n(0), n(1), n(2), n(3)) };
+        if (mathKind === "rect2") return { kind: "rect2", value: new GdRect2(n(0), n(1), n(2), n(3)) };
+        if (mathKind === "rect2i") return { kind: "rect2i", value: new GdRect2i(n(0), n(1), n(2), n(3)) };
+        if (mathKind === "color") return { kind: "color", value: new GdColor(n(0), n(1), n(2), n(3)) };
+        if (mathKind === "plane") return { kind: "plane", value: new GdPlane(n(0), n(1), n(2), n(3)) };
+        return { kind: "quaternion", value: new GdQuaternion(n(0), n(1), n(2), n(3)) };
+      }
       if (word === "Array" || word === "Dictionary") {
         if (this.peek() !== "[") return undefined;
         let depth = 0;
@@ -1462,7 +1661,22 @@ function gdBinaryTypeCode(kind: string): number {
   if (kind === "int") return 2;
   if (kind === "float") return 3;
   if (kind === "String") return 4;
+  if (kind === "vector2") return 5;
+  if (kind === "vector2i") return 6;
+  if (kind === "rect2") return 7;
+  if (kind === "rect2i") return 8;
+  if (kind === "vector3") return 9;
+  if (kind === "vector3i") return 10;
+  if (kind === "vector4") return 12;
+  if (kind === "vector4i") return 13;
+  if (kind === "plane") return 14;
+  if (kind === "quaternion") return 15;
+  if (kind === "color") return 20;
   return 0;
+}
+
+function gdBinaryWriteFloat(bytes: number[], value: number): void {
+  for (const byte of gdFloat32ToBytes(value)) bytes.push(byte);
 }
 
 function gdBinaryWriteString(bytes: number[], value: string): void {
@@ -1477,7 +1691,7 @@ function gdBinaryWriteString(bytes: number[], value: string): void {
   }
 }
 
-function gdBinaryEncodeVariant(value: GdElement, kindSpec: string, bytes: number[]): void {
+function gdBinaryEncodeVariant(value: unknown, kindSpec: string, bytes: number[]): void {
   if (kindSpec === "int") {
     const intValue = value as number;
     const wide = intValue > 2147483647 || intValue < -2147483648;
@@ -1518,16 +1732,125 @@ function gdBinaryEncodeVariant(value: GdElement, kindSpec: string, bytes: number
     gdWriteU32(bytes, 0);
     return;
   }
+  if (kindSpec === "vector2") {
+    const v = value as GdVector2;
+    gdWriteU32(bytes, 5);
+    gdBinaryWriteFloat(bytes, v.x);
+    gdBinaryWriteFloat(bytes, v.y);
+    return;
+  }
+  if (kindSpec === "vector2i") {
+    const v = value as GdVector2i;
+    gdWriteU32(bytes, 6);
+    gdWriteU32(bytes, v.x >>> 0);
+    gdWriteU32(bytes, v.y >>> 0);
+    return;
+  }
+  if (kindSpec === "rect2") {
+    const r = value as GdRect2;
+    const position = r.getPosition();
+    const size = r.getSize();
+    gdWriteU32(bytes, 7);
+    gdBinaryWriteFloat(bytes, position.x);
+    gdBinaryWriteFloat(bytes, position.y);
+    gdBinaryWriteFloat(bytes, size.x);
+    gdBinaryWriteFloat(bytes, size.y);
+    return;
+  }
+  if (kindSpec === "rect2i") {
+    const r = value as GdRect2i;
+    const position = r.getPosition();
+    const size = r.getSize();
+    gdWriteU32(bytes, 8);
+    gdWriteU32(bytes, position.x >>> 0);
+    gdWriteU32(bytes, position.y >>> 0);
+    gdWriteU32(bytes, size.x >>> 0);
+    gdWriteU32(bytes, size.y >>> 0);
+    return;
+  }
+  if (kindSpec === "vector3") {
+    const v = value as GdVector3;
+    gdWriteU32(bytes, 9);
+    gdBinaryWriteFloat(bytes, v.x);
+    gdBinaryWriteFloat(bytes, v.y);
+    gdBinaryWriteFloat(bytes, v.z);
+    return;
+  }
+  if (kindSpec === "vector3i") {
+    const v = value as GdVector3i;
+    gdWriteU32(bytes, 10);
+    gdWriteU32(bytes, v.x >>> 0);
+    gdWriteU32(bytes, v.y >>> 0);
+    gdWriteU32(bytes, v.z >>> 0);
+    return;
+  }
+  if (kindSpec === "vector4") {
+    const v = value as GdVector4;
+    gdWriteU32(bytes, 12);
+    gdBinaryWriteFloat(bytes, v.x);
+    gdBinaryWriteFloat(bytes, v.y);
+    gdBinaryWriteFloat(bytes, v.z);
+    gdBinaryWriteFloat(bytes, v.w);
+    return;
+  }
+  if (kindSpec === "vector4i") {
+    const v = value as GdVector4i;
+    gdWriteU32(bytes, 13);
+    gdWriteU32(bytes, v.x >>> 0);
+    gdWriteU32(bytes, v.y >>> 0);
+    gdWriteU32(bytes, v.z >>> 0);
+    gdWriteU32(bytes, v.w >>> 0);
+    return;
+  }
+  if (kindSpec === "plane") {
+    const p = value as GdPlane;
+    gdWriteU32(bytes, 14);
+    gdBinaryWriteFloat(bytes, p.normal.x);
+    gdBinaryWriteFloat(bytes, p.normal.y);
+    gdBinaryWriteFloat(bytes, p.normal.z);
+    gdBinaryWriteFloat(bytes, p.d);
+    return;
+  }
+  if (kindSpec === "quaternion") {
+    const q = value as GdQuaternion;
+    gdWriteU32(bytes, 15);
+    gdBinaryWriteFloat(bytes, q.x);
+    gdBinaryWriteFloat(bytes, q.y);
+    gdBinaryWriteFloat(bytes, q.z);
+    gdBinaryWriteFloat(bytes, q.w);
+    return;
+  }
+  if (kindSpec === "color") {
+    const c = value as GdColor;
+    gdWriteU32(bytes, 20);
+    gdBinaryWriteFloat(bytes, c.r);
+    gdBinaryWriteFloat(bytes, c.g);
+    gdBinaryWriteFloat(bytes, c.b);
+    gdBinaryWriteFloat(bytes, c.a);
+    return;
+  }
   if (kindSpec === "Variant") {
     if (value !== null && typeof value === "object" && "kind" in value) {
-      const variant = value;
+      const variant = value as Variant;
       if (variant.kind === "int") gdBinaryEncodeVariant(variant.value, "int", bytes);
       else if (variant.kind === "float") gdBinaryEncodeVariant(variant.value, "float", bytes);
       else if (variant.kind === "string") gdBinaryEncodeVariant(variant.value, "String", bytes);
       else if (variant.kind === "bool") gdBinaryEncodeVariant(variant.value, "bool", bytes);
       else if (variant.kind === "null") gdWriteU32(bytes, 0);
+      else if (variant.kind === "vector2") gdBinaryEncodeVariant(variant.value, "vector2", bytes);
+      else if (variant.kind === "vector2i") gdBinaryEncodeVariant(variant.value, "vector2i", bytes);
+      else if (variant.kind === "vector3") gdBinaryEncodeVariant(variant.value, "vector3", bytes);
+      else if (variant.kind === "vector3i") gdBinaryEncodeVariant(variant.value, "vector3i", bytes);
+      else if (variant.kind === "vector4") gdBinaryEncodeVariant(variant.value, "vector4", bytes);
+      else if (variant.kind === "vector4i") gdBinaryEncodeVariant(variant.value, "vector4i", bytes);
+      else if (variant.kind === "rect2") gdBinaryEncodeVariant(variant.value, "rect2", bytes);
+      else if (variant.kind === "rect2i") gdBinaryEncodeVariant(variant.value, "rect2i", bytes);
+      else if (variant.kind === "color") gdBinaryEncodeVariant(variant.value, "color", bytes);
+      else if (variant.kind === "plane") gdBinaryEncodeVariant(variant.value, "plane", bytes);
+      else if (variant.kind === "quaternion") gdBinaryEncodeVariant(variant.value, "quaternion", bytes);
       else if (variant.kind === "array") gdBinaryEncodeVariant(variant.value, "array:Variant", bytes);
       else if (variant.kind === "dict") gdBinaryEncodeVariant(variant.value, "dict:Variant:Variant", bytes);
+      else if (variant.kind === "json") gdBinaryEncodeVariant(variant.rawValue, "Variant", bytes);
       else throw new RangeError("var_to_bytes cannot encode this Variant");
       return;
     }
@@ -1588,7 +1911,7 @@ function gdBinaryEncodeVariant(value: GdElement, kindSpec: string, bytes: number
   throw new RangeError("var_to_bytes cannot encode this value");
 }
 
-export function gdVarToBytes(value: GdElement, kindSpec: string): number[] {
+export function gdVarToBytes(value: unknown, kindSpec: string): number[] {
   const bytes: number[] = [];
   gdBinaryEncodeVariant(value, kindSpec, bytes);
   return bytes;
@@ -1629,6 +1952,19 @@ class GdVarBinaryReader {
     const padding = this.readBytes(pad);
     if (padding === undefined) return undefined;
     return gdUtf8DecodeBytes(data);
+  }
+
+  readFloat32(): number | undefined {
+    const value = gdFloat32FromBytes(this.bytes, this.position);
+    if (value === undefined) return undefined;
+    this.position += 4;
+    return value;
+  }
+
+  readSigned32(): number | undefined {
+    const value = this.readU32();
+    if (value === undefined) return undefined;
+    return value >= 0x80000000 ? value - 4294967296 : value;
   }
 
   readContainerType(kind: number): string | number | undefined {
@@ -1691,6 +2027,88 @@ class GdVarBinaryReader {
       const text = this.readString();
       if (text === undefined) return undefined;
       return { kind: "string", value: text };
+    }
+    if (type === 5) {
+      const x = this.readFloat32();
+      const y = this.readFloat32();
+      if (x === undefined || y === undefined) return undefined;
+      return { kind: "vector2", value: new GdVector2(x, y) };
+    }
+    if (type === 6) {
+      const x = this.readSigned32();
+      const y = this.readSigned32();
+      if (x === undefined || y === undefined) return undefined;
+      return { kind: "vector2i", value: new GdVector2i(x, y) };
+    }
+    if (type === 7) {
+      const x = this.readFloat32();
+      const y = this.readFloat32();
+      const w = this.readFloat32();
+      const h = this.readFloat32();
+      if (x === undefined || y === undefined || w === undefined || h === undefined) return undefined;
+      return { kind: "rect2", value: new GdRect2(x, y, w, h) };
+    }
+    if (type === 8) {
+      const x = this.readSigned32();
+      const y = this.readSigned32();
+      const w = this.readSigned32();
+      const h = this.readSigned32();
+      if (x === undefined || y === undefined || w === undefined || h === undefined) return undefined;
+      return { kind: "rect2i", value: new GdRect2i(x, y, w, h) };
+    }
+    if (type === 9) {
+      const x = this.readFloat32();
+      const y = this.readFloat32();
+      const z = this.readFloat32();
+      if (x === undefined || y === undefined || z === undefined) return undefined;
+      return { kind: "vector3", value: new GdVector3(x, y, z) };
+    }
+    if (type === 10) {
+      const x = this.readSigned32();
+      const y = this.readSigned32();
+      const z = this.readSigned32();
+      if (x === undefined || y === undefined || z === undefined) return undefined;
+      return { kind: "vector3i", value: new GdVector3i(x, y, z) };
+    }
+    if (type === 12) {
+      const x = this.readFloat32();
+      const y = this.readFloat32();
+      const z = this.readFloat32();
+      const w = this.readFloat32();
+      if (x === undefined || y === undefined || z === undefined || w === undefined) return undefined;
+      return { kind: "vector4", value: new GdVector4(x, y, z, w) };
+    }
+    if (type === 13) {
+      const x = this.readSigned32();
+      const y = this.readSigned32();
+      const z = this.readSigned32();
+      const w = this.readSigned32();
+      if (x === undefined || y === undefined || z === undefined || w === undefined) return undefined;
+      return { kind: "vector4i", value: new GdVector4i(x, y, z, w) };
+    }
+    if (type === 14) {
+      const x = this.readFloat32();
+      const y = this.readFloat32();
+      const z = this.readFloat32();
+      const d = this.readFloat32();
+      if (x === undefined || y === undefined || z === undefined || d === undefined) return undefined;
+      return { kind: "plane", value: new GdPlane(x, y, z, d) };
+    }
+    if (type === 15) {
+      const x = this.readFloat32();
+      const y = this.readFloat32();
+      const z = this.readFloat32();
+      const w = this.readFloat32();
+      if (x === undefined || y === undefined || z === undefined || w === undefined) return undefined;
+      return { kind: "quaternion", value: new GdQuaternion(x, y, z, w) };
+    }
+    if (type === 20) {
+      const r = this.readFloat32();
+      const g = this.readFloat32();
+      const b = this.readFloat32();
+      const a = this.readFloat32();
+      if (r === undefined || g === undefined || b === undefined || a === undefined) return undefined;
+      return { kind: "color", value: new GdColor(r, g, b, a) };
     }
     if (type === 28) {
       const kindBits = (header >>> 16) & 3;
@@ -1941,7 +2359,17 @@ function gdHashElement(value: GdHashInput, kind: string, depth = 0): number {
       if (variant.kind === "string") return gdHashElement(variant.value, "String", depth);
       if (variant.kind === "bool") return gdHashElement(variant.value, "bool", depth);
       if (variant.kind === "null") return 0;
+      if (variant.kind === "vector2") return gdHashElement(variant.value, "vector2", depth);
+      if (variant.kind === "vector2i") return gdHashElement(variant.value, "vector2i", depth);
       if (variant.kind === "vector3") return gdHashElement(variant.value, "vector3", depth);
+      if (variant.kind === "vector3i") return gdHashElement(variant.value, "vector3i", depth);
+      if (variant.kind === "vector4") return gdHashElement(variant.value, "vector4", depth);
+      if (variant.kind === "vector4i") return gdHashElement(variant.value, "vector4i", depth);
+      if (variant.kind === "rect2") return gdHashElement(variant.value, "rect2", depth);
+      if (variant.kind === "rect2i") return gdHashElement(variant.value, "rect2i", depth);
+      if (variant.kind === "color") return gdHashElement(variant.value, "color", depth);
+      if (variant.kind === "plane") return gdHashElement(variant.value, "plane", depth);
+      if (variant.kind === "quaternion") return gdHashElement(variant.value, "quaternion", depth);
       if (variant.kind === "array") return gdHashVariantRaw(variant.value, depth);
       if (variant.kind === "dict") return gdHashVariantRaw(variant.value, depth);
       if (variant.kind === "json") return gdHashVariantRaw(variant.rawValue, depth);
@@ -3092,6 +3520,20 @@ function gdJsonWrite(value: GdElement | GdArray | GdDict, indent: string, sortKe
     if (value.kind === "null") return "null";
     if (value.kind === "json") return value.jsonValue;
     if (value.kind === "vector3") throw new RangeError("JSON cannot represent a Vector3 variant");
+    if (
+      value.kind === "vector2" ||
+      value.kind === "vector2i" ||
+      value.kind === "vector3i" ||
+      value.kind === "vector4" ||
+      value.kind === "vector4i" ||
+      value.kind === "rect2" ||
+      value.kind === "rect2i" ||
+      value.kind === "color" ||
+      value.kind === "plane" ||
+      value.kind === "quaternion"
+    ) {
+      throw new RangeError("JSON cannot represent a math variant");
+    }
     if (value.kind === "array" || value.kind === "dict") return gdJsonWrite(value.value, indent, sortKeys, level);
     return gdJsonWrite(value.value, indent, sortKeys, level);
   }
@@ -3218,7 +3660,17 @@ export function variantToPrint(value: Variant): string {
       return gdFormatBool(value.value);
     case "null":
       return gdFormatNull();
+    case "vector2":
+    case "vector2i":
     case "vector3":
+    case "vector3i":
+    case "vector4":
+    case "vector4i":
+    case "rect2":
+    case "rect2i":
+    case "color":
+    case "plane":
+    case "quaternion":
       return value.value.toPrintString();
     case "array":
     case "dict":
@@ -3240,8 +3692,28 @@ export function variantTypeCode(value: Variant): number {
       return 3;
     case "string":
       return 4;
+    case "vector2":
+      return 5;
+    case "vector2i":
+      return 6;
+    case "rect2":
+      return 7;
+    case "rect2i":
+      return 8;
     case "vector3":
       return 9;
+    case "vector3i":
+      return 10;
+    case "vector4":
+      return 12;
+    case "vector4i":
+      return 13;
+    case "plane":
+      return 14;
+    case "quaternion":
+      return 15;
+    case "color":
+      return 20;
     case "dict":
       return 27;
     case "array":

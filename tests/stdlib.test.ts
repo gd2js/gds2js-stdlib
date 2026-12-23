@@ -2283,3 +2283,53 @@ describe("P39 color okhsl contracts", () => {
     expect(GdColor.fromOkHsl(0.4, 0.2, 0.6).toPrintString()).toBe("(0.5162, 0.5928, 0.5128, 1.0)");
   });
 });
+
+describe("P40 variant math contracts", () => {
+  it("serializes math values as text and binary Variants", () => {
+    const v2 = new GdVector2(1.5, -2.25);
+    expect(gdVarToStr(v2, "vector2")).toBe("Vector2(1.5, -2.25)");
+    expect(gdVarToBytes(v2, "vector2")).toEqual([5, 0, 0, 0, 0, 0, 192, 63, 0, 0, 16, 192]);
+    expect(gdVarToStr(new GdVector3(0.123456789, 2, -3), "vector3")).toBe("Vector3(0.12345679, 2, -3)");
+    expect(gdVarToStr(new GdVector2(1000000000000000.0, 10000000000000000.0), "vector2")).toBe("Vector2(1e+15, 1e+16)");
+    expect(gdVarToStr(new GdVector2(0.0001, 0.00001), "vector2")).toBe("Vector2(0.0001, 1e-05)");
+    expect(gdVarToStr(new GdColor(1, 0.5, 0, 1), "color")).toBe("Color(1, 0.5, 0, 1)");
+    expect(gdVarToStr(new GdRect2(1.5, -2.5, 3.25, 4.75), "rect2")).toBe("Rect2(1.5, -2.5, 3.25, 4.75)");
+    expect(gdVarToStr(new GdPlane(1, 2, 3, 4), "plane")).toBe("Plane(1, 2, 3, 4)");
+    expect(gdVarToStr(new GdQuaternion(1, 2, 3, 4), "quaternion")).toBe("Quaternion(1, 2, 3, 4)");
+    expect(gdVarToStr(new GdVector2i(3, -4), "vector2i")).toBe("Vector2i(3, -4)");
+    expect(gdVarToStr(new GdRect2i(1, -2, 3, 4), "rect2i")).toBe("Rect2i(1, -2, 3, 4)");
+    const decoded = gdStrToVar("Vector2(2.0, 3.0)");
+    expect(decoded.kind).toBe("vector2");
+    expect(variantToPrint(decoded)).toBe("(2.0, 3.0)");
+    expect(variantTypeCode(decoded)).toBe(5);
+    expect(variantTypeCode(gdStrToVar("Vector3(1, 2, 3)"))).toBe(9);
+    expect(variantTypeCode(gdStrToVar("Color(1, 0, 0, 1)"))).toBe(20);
+    expect(variantTypeCode(gdStrToVar("Plane(1, 2, 3, 4)"))).toBe(14);
+    expect(variantTypeCode(gdStrToVar("Quaternion(1, 2, 3, 4)"))).toBe(15);
+    expect(variantToPrint(gdStrToVar("Vector2i(2, 3)"))).toBe("(2, 3)");
+    expect(gdStrToVar("Vector2(1)").kind).toBe("null");
+    expect(gdStrToVar("Vector2(1, 2, 3)").kind).toBe("null");
+    const bytes = new GdPackedByteArray(gdVarToBytes(v2, "vector2"));
+    const round = gdBytesToVar(bytes);
+    expect(round.kind).toBe("vector2");
+    expect(variantToPrint(round)).toBe("(1.5, -2.25)");
+    expect(variantTypeCode(round)).toBe(5);
+    const rectRound = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(new GdRect2(1.5, -2.5, 3.25, 4.75), "rect2")));
+    expect(variantToPrint(rectRound)).toBe("[P: (1.5, -2.5), S: (3.25, 4.75)]");
+    expect(variantTypeCode(rectRound)).toBe(7);
+    const colorRound = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(new GdColor(0.25, 0.5, 0.75, 1.0), "color")));
+    expect(variantToPrint(colorRound)).toBe("(0.25, 0.5, 0.75, 1.0)");
+    expect(variantTypeCode(colorRound)).toBe(20);
+    const planeRound = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(new GdPlane(1, 2, 3, 4), "plane")));
+    expect(variantToPrint(planeRound)).toBe("[N: (1.0, 2.0, 3.0), D: 4]");
+    expect(variantTypeCode(planeRound)).toBe(14);
+    const quatRound = gdBytesToVar(
+      new GdPackedByteArray(gdVarToBytes(new GdQuaternion(1, 2, 3, 4), "quaternion")),
+    );
+    expect(variantToPrint(quatRound)).toBe("(1, 2, 3, 4)");
+    expect(variantTypeCode(quatRound)).toBe(15);
+    expect(gdHashValue(gdStrToVar("Vector2(1.5, -2.25)"), "Variant")).toBe(1074381154);
+    expect(gdHashValue(gdBytesToVar(bytes), "Variant")).toBe(1074381154);
+    expect(gdHashValue(gdStrToVar("Color(1, 0.5, 0, 1)"), "Variant")).toBe(513672924);
+  });
+});
