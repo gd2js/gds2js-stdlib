@@ -2184,6 +2184,386 @@ export function gdStringJoin(separator: string, parts: readonly string[]): strin
   return result;
 }
 
+function gdStringCodePoints(value: string): number[] {
+  const points: number[] = [];
+  let index = 0;
+  while (index < value.length) {
+    const point = value.codePointAt(index) ?? 0;
+    points.push(point);
+    index += point > 0xffff ? 2 : 1;
+  }
+  return points;
+}
+
+function gdCodePointToString(point: number): string {
+  if (point < 0 || point > 0x10ffff) {
+    return "\ufffd";
+  }
+  if (point <= 0xffff) {
+    return String.fromCharCode(point);
+  }
+  const adjusted = point - 0x10000;
+  return String.fromCharCode(0xd800 + (adjusted >> 10), 0xdc00 + (adjusted & 0x3ff));
+}
+
+export function gdStringCEscape(value: string): string {
+  let escaped = value.split("\\").join("\\\\");
+  escaped = escaped.split("\u0007").join("\\a");
+  escaped = escaped.split("\b").join("\\b");
+  escaped = escaped.split("\f").join("\\f");
+  escaped = escaped.split("\n").join("\\n");
+  escaped = escaped.split("\r").join("\\r");
+  escaped = escaped.split("\t").join("\\t");
+  escaped = escaped.split("\u000b").join("\\v");
+  escaped = escaped.split("'").join("\\'");
+  escaped = escaped.split('"').join('\\"');
+  return escaped;
+}
+
+export function gdStringCUnescape(value: string): string {
+  let escaped = value.split("\\a").join("\u0007");
+  escaped = escaped.split("\\b").join("\b");
+  escaped = escaped.split("\\f").join("\f");
+  escaped = escaped.split("\\n").join("\n");
+  escaped = escaped.split("\\r").join("\r");
+  escaped = escaped.split("\\t").join("\t");
+  escaped = escaped.split("\\v").join("\u000b");
+  escaped = escaped.split("\\'").join("'");
+  escaped = escaped.split('\\"').join('"');
+  escaped = escaped.split("\\\\").join("\\");
+  return escaped;
+}
+
+export function gdStringJsonEscape(value: string): string {
+  let escaped = value.split("\\").join("\\\\");
+  escaped = escaped.split("\b").join("\\b");
+  escaped = escaped.split("\f").join("\\f");
+  escaped = escaped.split("\n").join("\\n");
+  escaped = escaped.split("\r").join("\\r");
+  escaped = escaped.split("\t").join("\\t");
+  escaped = escaped.split("\u000b").join("\\v");
+  escaped = escaped.split('"').join('\\"');
+  return escaped;
+}
+
+export function gdStringXmlEscape(value: string, escapeQuotes = false): string {
+  let escaped = value.split("&").join("&amp;");
+  escaped = escaped.split("<").join("&lt;");
+  escaped = escaped.split(">").join("&gt;");
+  if (escapeQuotes) {
+    escaped = escaped.split("'").join("&apos;");
+    escaped = escaped.split('"').join("&quot;");
+  }
+  return escaped;
+}
+
+export function gdStringXmlUnescape(value: string): string {
+  const chars = gdStringCodePoints(value);
+  const remainingTotal = chars.length;
+  const isDigit = (point: number): boolean => point >= 0x30 && point <= 0x39;
+  const hexValue = (point: number): number => {
+    if (point >= 0x30 && point <= 0x39) return point - 0x30;
+    if (point >= 0x61 && point <= 0x66) return point - 0x61 + 10;
+    if (point >= 0x41 && point <= 0x46) return point - 0x41 + 10;
+    return -1;
+  };
+  const matches = (start: number, text: string): boolean => {
+    if (start + text.length > remainingTotal) return false;
+    for (let index = 0; index < text.length; index += 1) {
+      if (chars[start + index] !== text.charCodeAt(index)) return false;
+    }
+    return true;
+  };
+  let result = "";
+  let position = 0;
+  while (position < remainingTotal) {
+    if (chars[position] === 0x26) {
+      const remaining = remainingTotal - position;
+      let eat = 1;
+      let output = 0x26;
+      if (remaining >= 4 && chars[position + 1] === 0x23) {
+        let c = 0;
+        let overflow = false;
+        if (chars[position + 2] === 0x78) {
+          for (let j = 3; j < remaining; j += 1) {
+            eat = j + 1;
+            const ct = chars[position + j] ?? 0;
+            if (ct === 0x3b) break;
+            const hv = hexValue(ct);
+            if (hv < 0) break;
+            if (c > 0xffffffff / 16) {
+              overflow = true;
+              break;
+            }
+            c = c * 16 + hv;
+          }
+        } else {
+          for (let j = 2; j < remaining; j += 1) {
+            eat = j + 1;
+            const ct = chars[position + j] ?? 0;
+            if (ct === 0x3b || !isDigit(ct)) break;
+          }
+          if (eat > 0 && chars[position + eat - 1] === 0x3b) {
+            let text = "";
+            for (let j = 2; j < eat - 1; j += 1) {
+              text += String.fromCharCode(chars[position + j] ?? 0);
+            }
+            const parsed = Number(text);
+            if (text.length > 0 && parsed > 0 && parsed <= 0xffffffff) {
+              c = parsed;
+            } else {
+              overflow = true;
+            }
+          }
+        }
+        if (c === 0 || overflow || chars[position + eat - 1] !== 0x3b) {
+          eat = 1;
+          output = 0x26;
+        } else {
+          output = c;
+        }
+      } else if (remaining >= 4 && matches(position + 1, "gt;")) {
+        output = 0x3e;
+        eat = 4;
+      } else if (remaining >= 4 && matches(position + 1, "lt;")) {
+        output = 0x3c;
+        eat = 4;
+      } else if (remaining >= 5 && matches(position + 1, "amp;")) {
+        output = 0x26;
+        eat = 5;
+      } else if (remaining >= 6 && matches(position + 1, "quot;")) {
+        output = 0x22;
+        eat = 6;
+      } else if (remaining >= 6 && matches(position + 1, "apos;")) {
+        output = 0x27;
+        eat = 6;
+      }
+      result += gdCodePointToString(output);
+      position += eat;
+    } else {
+      result += gdCodePointToString(chars[position] ?? 0);
+      position += 1;
+    }
+  }
+  return result;
+}
+
+export function gdStringStripEscapes(value: string): string {
+  let result = "";
+  for (const point of gdStringCodePoints(value)) {
+    if (point >= 32) {
+      result += gdCodePointToString(point);
+    }
+  }
+  return result;
+}
+
+export function gdStringContainsN(value: string, needle: string): boolean {
+  return gdStringFindN(value, needle) !== -1;
+}
+
+export function gdStringFindN(value: string, needle: string, from = 0): number {
+  const needleLength = needle.length;
+  const length = value.length;
+  let start = from;
+  if (start < 0) {
+    start = length - needleLength + start + 1;
+  }
+  if (start < 0 || start > length - needleLength || needleLength === 0) {
+    return -1;
+  }
+  const loweredNeedle = needle.toLowerCase();
+  for (let index = start; index <= length - needleLength; index += 1) {
+    if (value.slice(index, index + needleLength).toLowerCase() === loweredNeedle) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+export function gdStringReplaceN(value: string, key: string, replacement: string): string {
+  if (key.length === 0 || value.length === 0) {
+    return value;
+  }
+  const loweredValue = value.toLowerCase();
+  const loweredKey = key.toLowerCase();
+  const keyLength = key.length;
+  const positions: number[] = [];
+  let searchFrom = 0;
+  for (;;) {
+    const found = loweredValue.indexOf(loweredKey, searchFrom);
+    if (found < 0) break;
+    positions.push(found);
+    searchFrom = found + keyLength;
+  }
+  if (positions.length === 0) {
+    return value;
+  }
+  let result = "";
+  let last = 0;
+  for (const found of positions) {
+    result += value.slice(last, found) + replacement;
+    last = found + keyLength;
+  }
+  result += value.slice(last);
+  return result;
+}
+
+export function gdStringRsplit(value: string, delimiter = "", allowEmpty = true, maxsplit = 0): string[] {
+  const result: string[] = [];
+  let remainingLength = value.length;
+  const splitterLength = delimiter.length;
+  for (;;) {
+    if (remainingLength < splitterLength || (maxsplit > 0 && maxsplit === result.length)) {
+      if (allowEmpty || remainingLength > 0) {
+        result.push(value.slice(0, remainingLength));
+      }
+      break;
+    }
+    let leftEdge: number;
+    if (splitterLength === 0) {
+      leftEdge = remainingLength - 1;
+      if (leftEdge === 0) {
+        leftEdge -= 1;
+      }
+    } else {
+      leftEdge = value.lastIndexOf(delimiter, remainingLength - splitterLength);
+    }
+    if (leftEdge < 0) {
+      result.push(value.slice(0, remainingLength));
+      break;
+    }
+    const substrStart = leftEdge + splitterLength;
+    if (allowEmpty || substrStart < remainingLength) {
+      result.push(value.slice(substrStart, remainingLength));
+    }
+    remainingLength = leftEdge;
+  }
+  result.reverse();
+  return result;
+}
+
+export function gdStringGetSliceC(value: string, delimiter: number, slice: number): string {
+  if (value.length === 0 || slice < 0) {
+    return "";
+  }
+  const points = gdStringCodePoints(value);
+  let count = 0;
+  let prev = 0;
+  for (let index = 0; index <= points.length; index += 1) {
+    const atEnd = index === points.length;
+    if (atEnd || points[index] === delimiter) {
+      if (slice === count) {
+        let result = "";
+        for (let k = prev; k < index; k += 1) {
+          result += gdCodePointToString(points[k] ?? 0);
+        }
+        return result;
+      }
+      if (atEnd) {
+        return "";
+      }
+      count += 1;
+      prev = index + 1;
+    }
+  }
+  return "";
+}
+
+export function gdStringErase(value: string, position: number, chars = 1): string {
+  if (position < 0 || chars < 0) {
+    throw new RangeError("String.erase position and chars must be non-negative");
+  }
+  if (position >= value.length) {
+    return value;
+  }
+  const before = value.slice(0, position);
+  const rest = position + chars >= value.length ? "" : value.slice(position + chars);
+  return before + rest;
+}
+
+export function gdStringInsert(value: string, position: number, what: string): string {
+  if (what.length === 0 || position < 0) {
+    return value;
+  }
+  const at = position > value.length ? value.length : position;
+  return value.slice(0, at) + what + value.slice(at);
+}
+
+export function gdStringRemoveChar(value: string, what: number): string {
+  if (what === 0) {
+    return value;
+  }
+  return value.split(gdCodePointToString(what)).join("");
+}
+
+export function gdStringRemoveChars(value: string, chars: string): string {
+  if (chars.length === 0 || value.length === 0) {
+    return value;
+  }
+  const points = gdStringCodePoints(chars);
+  let result = "";
+  for (const point of gdStringCodePoints(value)) {
+    let remove = false;
+    for (const key of points) {
+      if (key === point) {
+        remove = true;
+        break;
+      }
+    }
+    if (!remove) {
+      result += gdCodePointToString(point);
+    }
+  }
+  return result;
+}
+
+export function gdStringReplaceChar(value: string, key: number, withChar: number): string {
+  if (withChar === 0 || key === 0) {
+    return value;
+  }
+  const from = gdCodePointToString(key);
+  const to = gdCodePointToString(withChar);
+  if (!value.includes(from)) {
+    return value;
+  }
+  return value.split(from).join(to);
+}
+
+export function gdStringReplaceChars(value: string, keys: string, withChar: number): string {
+  if (withChar === 0 || keys.length === 0 || value.length === 0) {
+    return value;
+  }
+  const keyPoints = gdStringCodePoints(keys);
+  const replacement = gdCodePointToString(withChar);
+  let result = "";
+  for (const point of gdStringCodePoints(value)) {
+    let replace = false;
+    for (const key of keyPoints) {
+      if (key === point) {
+        replace = true;
+        break;
+      }
+    }
+    result += replace ? replacement : gdCodePointToString(point);
+  }
+  return result;
+}
+
+export function gdStringChr(code: number): string {
+  if (code === 0) {
+    return "\ufffd";
+  }
+  return gdCodePointToString(code);
+}
+
+export function gdStringUnicodeAt(value: string, at: number): number {
+  if (at < 0 || at >= value.length) {
+    throw new RangeError("String.unicode_at index out of range");
+  }
+  return value.codePointAt(at) ?? 0;
+}
+
 export function gdStringSplitFloats(value: string, delimiter: string, allowEmpty = true): number[] {
   if (delimiter.length === 0) {
     throw new RangeError("String.split_floats delimiter must not be empty");

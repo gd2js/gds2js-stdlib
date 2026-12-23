@@ -123,6 +123,25 @@ import {
   gdStringIsValidInt,
   gdStringIsValidFloat,
   gdStringToWcharBuffer,
+  gdStringCEscape,
+  gdStringCUnescape,
+  gdStringJsonEscape,
+  gdStringXmlEscape,
+  gdStringXmlUnescape,
+  gdStringStripEscapes,
+  gdStringContainsN,
+  gdStringFindN,
+  gdStringReplaceN,
+  gdStringRsplit,
+  gdStringGetSliceC,
+  gdStringErase,
+  gdStringInsert,
+  gdStringRemoveChar,
+  gdStringRemoveChars,
+  gdStringReplaceChar,
+  gdStringReplaceChars,
+  gdStringChr,
+  gdStringUnicodeAt,
   gdStringUriDecode,
   gdStringUriEncode,
   gdStringMd5Bytes,
@@ -1903,5 +1922,60 @@ describe("P32 quaternion spline contracts", () => {
     expect(q1.sphericalCubicInterpolateInTime(q2, qp, qn, 0.6, 1.0, 0.0, 2.0).toPrintString()).toBe(
       "(-0.049319, 0.27254, 0.198898, 0.940068)",
     );
+  });
+});
+
+describe("P33 string extra contracts", () => {
+  it("supports escapes, case-insensitive search and string editing", () => {
+    const s = "a\nb\tc\\d\"e'f";
+    expect(gdStringCEscape(s)).toBe("a\\nb\\tc\\\\d\\\"e\\'f");
+    expect(gdStringCUnescape("a\\nb\\tc\\\\d\\\"e\\'f")).toBe(s);
+    expect(gdStringJsonEscape("line1\nline2\t\"q\" \\")).toBe("line1\\nline2\\t\\\"q\\\" \\\\");
+    expect(gdStringXmlEscape("<a & b> 'q' \"x\"")).toBe("&lt;a &amp; b&gt; 'q' \"x\"");
+    expect(gdStringXmlEscape("<a & b> 'q' \"x\"", true)).toBe("&lt;a &amp; b&gt; &apos;q&apos; &quot;x&quot;");
+    expect(gdStringXmlUnescape("&lt;a&gt; &amp; &quot; &#65; &#x42; &#x1F600; &bogus; &#; &#x; &#0;")).toBe(
+      '<a> & " A B 😀 &bogus; &#; &#x; &#0;',
+    );
+    expect(gdStringStripEscapes("a" + gdStringChr(1) + "b" + gdStringChr(31) + "c")).toBe("abc");
+    expect(gdStringContainsN("Hello World", "world")).toBe(true);
+    expect(gdStringContainsN("Hello World", "xyz")).toBe(false);
+    expect(gdStringFindN("Hello World", "l")).toBe(2);
+    expect(gdStringFindN("Hello World", "l", 4)).toBe(9);
+    expect(gdStringFindN("Hello World", "L", 5)).toBe(9);
+    expect(gdStringFindN("Hello World", "o", -4)).toBe(7);
+    expect(gdStringReplaceN("Abc abc ABC", "abc", "x")).toBe("x x x");
+    expect(gdStringRsplit("a,b,c,d", ",")).toEqual(["a", "b", "c", "d"]);
+    expect(gdStringRsplit("a,b,c,d", ",", true, 2)).toEqual(["a,b", "c", "d"]);
+    expect(gdStringRsplit("a,,b,", ",", false)).toEqual(["a", "b"]);
+    expect(gdStringRsplit("abc", "")).toEqual(["a", "b", "c"]);
+    expect(gdStringRsplit("a b  c", " ")).toEqual(["a", "b", "", "c"]);
+    expect(gdStringRsplit("", ",")).toEqual([""]);
+    expect(gdStringRsplit("abc", ",", false)).toEqual(["abc"]);
+    expect(gdStringGetSliceC("a,b,c", 44, 1)).toBe("b");
+    expect(gdStringGetSliceC("a,b,c", 44, 3)).toBe("");
+    expect(gdStringGetSliceC("a,b,c", 44, -1)).toBe("");
+    expect(gdStringGetSliceC("", 44, 0)).toBe("");
+    expect(gdStringGetSliceC(",a,,b", 44, 2)).toBe("");
+    expect(gdStringErase("abcdef", 2, 2)).toBe("abef");
+    expect(gdStringErase("abcdef", 2)).toBe("abdef");
+    expect(gdStringErase("abcdef", 10, 2)).toBe("abcdef");
+    expect(gdStringInsert("abcdef", 2, "XY")).toBe("abXYcdef");
+    expect(gdStringInsert("abcdef", 10, "XY")).toBe("abcdefXY");
+    expect(gdStringInsert("abcdef", -1, "X")).toBe("abcdef");
+    expect(gdStringRemoveChar("banana", 97)).toBe("bnn");
+    expect(gdStringRemoveChars("banana", "an")).toBe("b");
+    expect(gdStringRemoveChars("banana", "")).toBe("banana");
+    expect(gdStringRemoveChar("banana", 120)).toBe("banana");
+    expect(gdStringReplaceChar("banana", 97, 111)).toBe("bonono");
+    expect(gdStringReplaceChars("banana", "an", 95)).toBe("b_____");
+    expect(gdStringReplaceChars("banana", "", 95)).toBe("banana");
+    expect(gdStringChr(65)).toBe("A");
+    expect(gdStringChr(233)).toBe("é");
+    expect(gdStringChr(128512)).toBe("😀");
+    expect(gdStringUnicodeAt("héllo", 1)).toBe(233);
+    expect(gdStringUnicodeAt("A", 0)).toBe(65);
+    expect(gdStringUnicodeAt("😀", 0)).toBe(128512);
+    expect(() => gdStringErase("abc", -1)).toThrow(RangeError);
+    expect(() => gdStringUnicodeAt("abc", 5)).toThrow(RangeError);
   });
 });
