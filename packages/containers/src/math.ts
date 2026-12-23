@@ -2995,6 +2995,32 @@ export interface GdColorLike {
   readonly a: number;
 }
 
+function gdColorChannelByte(value: number): number {
+  const scaled = Math.fround(value * Math.fround(255));
+  const rounded = scaled < 0 ? -Math.floor(-scaled + 0.5) : Math.floor(scaled + 0.5);
+  return ((rounded % 256) + 256) % 256;
+}
+
+function gdColorChannelWord(value: number): bigint {
+  const scaled = Math.fround(value * Math.fround(65535));
+  const rounded = scaled < 0 ? -Math.floor(-scaled + 0.5) : Math.floor(scaled + 0.5);
+  return BigInt(((rounded % 65536) + 65536) % 65536);
+}
+
+function gdColorSafeInt64(value: bigint): number {
+  let signed = value;
+  if (signed >= 18446744073709551616n) {
+    signed = signed % 18446744073709551616n;
+  }
+  if (signed >= 9223372036854775808n) {
+    signed -= 18446744073709551616n;
+  }
+  if (signed > 9007199254740991n || signed < -9007199254740991n) {
+    throw new RangeError("64-bit color value exceeds the safe integer range");
+  }
+  return Number(signed);
+}
+
 export class GdColor {
   r: number;
   g: number;
@@ -3065,6 +3091,57 @@ export class GdColor {
 
   static fromRgba8(r8: number, g8: number, b8: number, a8 = 255): GdColor {
     return new GdColor(r8 / 255, g8 / 255, b8 / 255, a8 / 255);
+  }
+
+  static htmlIsValid(text: string): boolean {
+    return gdColorHtmlIsValid(text);
+  }
+
+  static fromHsv(h: number, s: number, v: number, alpha = 1): GdColor {
+    const alphaF = Math.fround(alpha);
+    const sF = Math.fround(s);
+    const vF = Math.fround(v);
+    let hF = Math.fround(h);
+    if (sF === 0) {
+      return new GdColor(vF, vF, vF, alphaF);
+    }
+    hF = Math.fround(hF * 6);
+    hF = Math.fround(hF % 6);
+    const sector = Math.floor(hF);
+    const f = Math.fround(hF - sector);
+    const p = Math.fround(vF * Math.fround(1 - sF));
+    const q = Math.fround(vF * Math.fround(1 - Math.fround(sF * f)));
+    const t = Math.fround(vF * Math.fround(1 - Math.fround(sF * Math.fround(1 - f))));
+    if (sector === 0) {
+      return new GdColor(vF, t, p, alphaF);
+    }
+    if (sector === 1) {
+      return new GdColor(q, vF, p, alphaF);
+    }
+    if (sector === 2) {
+      return new GdColor(p, vF, t, alphaF);
+    }
+    if (sector === 3) {
+      return new GdColor(p, q, vF, alphaF);
+    }
+    if (sector === 4) {
+      return new GdColor(t, p, vF, alphaF);
+    }
+    return new GdColor(vF, p, q, alphaF);
+  }
+
+  static fromRgbe9995(rgbe: number): GdColor {
+    let value = Math.trunc(rgbe) % 4294967296;
+    if (value < 0) {
+      value += 4294967296;
+    }
+    const r = value % 512;
+    const g = Math.floor(value / 512) % 512;
+    const b = Math.floor(value / 262144) % 512;
+    const e = Math.floor(value / 134217728) % 32;
+    const exponent = Math.fround(Math.fround(e - 15) - 9);
+    const m = Math.fround(Math.pow(2, exponent));
+    return new GdColor(Math.fround(r * m), Math.fround(g * m), Math.fround(b * m), 1);
   }
 
   copy(): GdColor {
@@ -3198,6 +3275,66 @@ export class GdColor {
     };
     const rgb = `${byte(this.r)}${byte(this.g)}${byte(this.b)}`;
     return withAlpha ? `${rgb}${byte(this.a)}` : rgb;
+  }
+
+  isEqualApprox(other: GdColor): boolean {
+    return (
+      gdEqualApproxFloat(this.r, other.r) &&
+      gdEqualApproxFloat(this.g, other.g) &&
+      gdEqualApproxFloat(this.b, other.b) &&
+      gdEqualApproxFloat(this.a, other.a)
+    );
+  }
+
+  toRgba32(): number {
+    return (
+      gdColorChannelByte(this.r) * 16777216 +
+      gdColorChannelByte(this.g) * 65536 +
+      gdColorChannelByte(this.b) * 256 +
+      gdColorChannelByte(this.a)
+    );
+  }
+
+  toArgb32(): number {
+    return (
+      gdColorChannelByte(this.a) * 16777216 +
+      gdColorChannelByte(this.r) * 65536 +
+      gdColorChannelByte(this.g) * 256 +
+      gdColorChannelByte(this.b)
+    );
+  }
+
+  toAbgr32(): number {
+    return (
+      gdColorChannelByte(this.a) * 16777216 +
+      gdColorChannelByte(this.b) * 65536 +
+      gdColorChannelByte(this.g) * 256 +
+      gdColorChannelByte(this.r)
+    );
+  }
+
+  toRgba64(): number {
+    const r = gdColorChannelWord(this.r);
+    const g = gdColorChannelWord(this.g);
+    const b = gdColorChannelWord(this.b);
+    const a = gdColorChannelWord(this.a);
+    return gdColorSafeInt64(r * 281474976710656n + g * 4294967296n + b * 65536n + a);
+  }
+
+  toArgb64(): number {
+    const r = gdColorChannelWord(this.r);
+    const g = gdColorChannelWord(this.g);
+    const b = gdColorChannelWord(this.b);
+    const a = gdColorChannelWord(this.a);
+    return gdColorSafeInt64(a * 281474976710656n + r * 4294967296n + g * 65536n + b);
+  }
+
+  toAbgr64(): number {
+    const r = gdColorChannelWord(this.r);
+    const g = gdColorChannelWord(this.g);
+    const b = gdColorChannelWord(this.b);
+    const a = gdColorChannelWord(this.a);
+    return gdColorSafeInt64(a * 281474976710656n + b * 4294967296n + g * 65536n + r);
   }
 
   toPrintString(): string {

@@ -2181,3 +2181,43 @@ describe("P36 string comparison and validator contracts", () => {
     expect(gdStringIsValidIpAddress("fe80::1%eth0")).toBe(false);
   });
 });
+
+describe("P37 color contracts", () => {
+  it("supports Color hsv/rgbe conversion and 32/64-bit packing", () => {
+    const c = new GdColor(0.25, 0.5, 0.75, 1.0);
+    expect(c.toRgba32()).toBe(1082179583);
+    expect(c.toArgb32()).toBe(4282417343);
+    expect(c.toAbgr32()).toBe(4290740288);
+    const d = new GdColor(0.0001, 0.0001, 0.0001, 0.0001);
+    expect(d.toRgba64()).toBe(1970354902204423);
+    expect(d.toArgb64()).toBe(1970354902204423);
+    expect(d.toAbgr64()).toBe(1970354902204423);
+    expect(new GdColor(0, 0, 0, 0).toRgba64()).toBe(0);
+    expect(new GdColor(1.0, 0.5, 0.2, 1.0).toRgba64()).toBe(-140736629309441);
+    expect(new GdColor(0.1, 0.2, 0.3, 0.4).toRgba32()).toBe(439569766);
+    expect(new GdColor(1.0, 1.0, 1.0, 1.0).toRgba32()).toBe(4294967295);
+    expect(new GdColor(0.5, 0.5, 0.5, 0.5).toArgb32()).toBe(2155905152);
+    expect(() => new GdColor(0.25, 0, 0, 1).toRgba64()).toThrow(RangeError);
+    expect(GdColor.fromHsv(0.0, 0.0, 0.5).toPrintString()).toBe("(0.5, 0.5, 0.5, 1.0)");
+    expect(GdColor.fromHsv(0.25, 1.0, 1.0).toPrintString()).toBe("(0.5, 1.0, 0.0, 1.0)");
+    expect(GdColor.fromHsv(0.6, 0.4, 0.8, 0.5).toPrintString()).toBe("(0.48, 0.608, 0.8, 0.5)");
+    expect(GdColor.fromHsv(-0.2, 0.7, 0.9).toPrintString()).toBe("(0.9, 0.27, 0.396, 1.0)");
+    expect(GdColor.fromHsv(0.33, 0.5, 0.7).toPrintString()).toBe("(0.357, 0.7, 0.35, 1.0)");
+    expect(GdColor.fromHsv(0.5, 1.0, 1.0).toPrintString()).toBe("(0.0, 1.0, 1.0, 1.0)");
+    expect(GdColor.fromHsv(0.75, 0.8, 0.9, 0.3).toPrintString()).toBe("(0.54, 0.18, 0.9, 0.3)");
+    expect(GdColor.fromHsv(1.25, 0.6, 0.4).toPrintString()).toBe("(0.28, 0.4, 0.16, 1.0)");
+    expect(GdColor.fromRgbe9995(0).toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+    expect(GdColor.fromRgbe9995(0x8000).toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+    expect(GdColor.fromRgbe9995(0x7fc000).toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+    expect(GdColor.fromRgbe9995(4278190080).toPrintString()).toBe("(0.0, 0.0, 57344.0, 1.0)");
+    expect(GdColor.fromRgbe9995(12345678).toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+    expect(GdColor.fromRgbe9995(0x3f800000).toPrintString()).toBe("(0.0, 0.0, 0.0037, 1.0)");
+    expect(c.isEqualApprox(new GdColor(0.2500001, 0.5, 0.75, 1.0))).toBe(true);
+    expect(c.isEqualApprox(new GdColor(0.26, 0.5, 0.75, 1.0))).toBe(false);
+    expect(GdColor.htmlIsValid("#ff00aa")).toBe(true);
+    expect(GdColor.htmlIsValid("nope")).toBe(false);
+    expect(GdColor.htmlIsValid("fff")).toBe(true);
+    expect(GdColor.htmlIsValid("#abcd")).toBe(true);
+    expect(GdColor.htmlIsValid("#12")).toBe(false);
+  });
+});
