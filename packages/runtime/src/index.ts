@@ -2557,6 +2557,368 @@ export function gdStringChr(code: number): string {
   return gdCodePointToString(code);
 }
 
+function gdPlainGrisuText(value: number): string {
+  if (Number.isNaN(value)) {
+    return "nan";
+  }
+  if (value === Number.POSITIVE_INFINITY) {
+    return "inf";
+  }
+  if (value === Number.NEGATIVE_INFINITY) {
+    return "-inf";
+  }
+  if (value === 0) {
+    return "0";
+  }
+  const negative = value < 0;
+  const abs = negative ? -value : value;
+  const text = String(abs);
+  let mantissa = text;
+  let exponentPart = 0;
+  const eIndex = text.indexOf("e");
+  if (eIndex >= 0) {
+    mantissa = text.slice(0, eIndex);
+    exponentPart = Number(text.slice(eIndex + 1));
+  }
+  const dotIndex = mantissa.indexOf(".");
+  const intPart = dotIndex >= 0 ? mantissa.slice(0, dotIndex) : mantissa;
+  const fracPart = dotIndex >= 0 ? mantissa.slice(dotIndex + 1) : "";
+  let digits = intPart + fracPart;
+  let leadingZeros = 0;
+  while (leadingZeros < digits.length - 1 && digits.charAt(leadingZeros) === "0") {
+    leadingZeros += 1;
+  }
+  digits = digits.slice(leadingZeros);
+  const decimalExponent = intPart.length - 1 - leadingZeros + exponentPart;
+  let body: string;
+  if (decimalExponent < -4 || decimalExponent >= 15) {
+    let trimmed = digits;
+    while (trimmed.length > 1 && trimmed.charAt(trimmed.length - 1) === "0") {
+      trimmed = trimmed.slice(0, trimmed.length - 1);
+    }
+    const head = trimmed.charAt(0);
+    const tail = trimmed.slice(1);
+    const exponentSign = decimalExponent < 0 ? "-" : "+";
+    let exponentDigits = String(Math.abs(decimalExponent));
+    while (exponentDigits.length < 2) {
+      exponentDigits = "0" + exponentDigits;
+    }
+    body = (tail.length > 0 ? head + "." + tail : head) + "e" + exponentSign + exponentDigits;
+  } else if (decimalExponent >= digits.length - 1) {
+    body = digits + "0".repeat(decimalExponent - (digits.length - 1));
+  } else if (decimalExponent >= 0) {
+    body = digits.slice(0, decimalExponent + 1) + "." + digits.slice(decimalExponent + 1);
+  } else {
+    body = "0." + "0".repeat(-decimalExponent - 1) + digits;
+  }
+  return negative ? "-" + body : body;
+}
+
+export function gdStringNumScientific(value: number): string {
+  return gdPlainGrisuText(value);
+}
+
+function gdTrimFloatingZeros(text: string): string {
+  if (!text.includes(".")) {
+    return text;
+  }
+  let end = text.length;
+  while (end > 0) {
+    const ch = text.charAt(end - 1);
+    if (ch === "0") {
+      if (end >= 2 && text.charAt(end - 2) === ".") {
+        break;
+      }
+      end -= 1;
+    } else {
+      break;
+    }
+  }
+  return text.slice(0, end);
+}
+
+export function gdStringNum(value: number, decimals = -1): string {
+  if (Number.isNaN(value)) {
+    return "nan";
+  }
+  if (value === Number.POSITIVE_INFINITY) {
+    return "inf";
+  }
+  if (value === Number.NEGATIVE_INFINITY) {
+    return "-inf";
+  }
+  let places = decimals;
+  if (places < 0) {
+    places = 14;
+    const abs = Math.abs(value);
+    if (abs > 10) {
+      places -= Math.floor(Math.log10(abs));
+    }
+  }
+  if (places > 32) {
+    places = 32;
+  }
+  if (places < 0) {
+    places = 6;
+  }
+  const fixed = value.toFixed(places);
+  return gdTrimFloatingZeros(fixed);
+}
+
+function gdIntegerToString(value: bigint, base: number, capitalize: boolean): string {
+  if (base < 2 || base > 36) {
+    throw new RangeError("String integer base must be between 2 and 36");
+  }
+  if (value === 0n) {
+    return "0";
+  }
+  const negative = value < 0n;
+  let current = negative ? -value : value;
+  const digits = "0123456789" + (capitalize ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ" : "abcdefghijklmnopqrstuvwxyz");
+  const radix = BigInt(base);
+  let result = "";
+  while (current > 0n) {
+    const remainder = Number(current % radix);
+    result = digits.charAt(remainder) + result;
+    current = current / radix;
+  }
+  return negative ? "-" + result : result;
+}
+
+export function gdStringNumInt64(value: number, base = 10, capitalize = false): string {
+  return gdIntegerToString(BigInt(Math.trunc(value)), base, capitalize);
+}
+
+export function gdStringNumUint64(value: number, base = 10, capitalize = false): string {
+  return gdIntegerToString(BigInt.asUintN(64, BigInt(Math.trunc(value))), base, capitalize);
+}
+
+function gdStringFoldEqual(left: number, right: number, caseSensitive: boolean): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (caseSensitive) {
+    return false;
+  }
+  return gdCodePointToString(left).toUpperCase() === gdCodePointToString(right).toUpperCase();
+}
+
+export function gdStringMatch(value: string, pattern: string, caseSensitive = true): boolean {
+  if (pattern.length === 0 || value.length === 0) {
+    return false;
+  }
+  const str = gdStringCodePoints(value);
+  const pat = gdStringCodePoints(pattern);
+  let p = 0;
+  let s = 0;
+  let star = -1;
+  let matched = 0;
+  while (s < str.length) {
+    const currentPattern = p < pat.length ? (pat[p] ?? 0) : -1;
+    const currentString = str[s] ?? 0;
+    if (p < pat.length && currentPattern === 0x3f && currentString !== 0x2e) {
+      p += 1;
+      s += 1;
+      continue;
+    }
+    if (p < pat.length && currentPattern !== 0x2a && gdStringFoldEqual(currentPattern, currentString, caseSensitive)) {
+      p += 1;
+      s += 1;
+      continue;
+    }
+    if (p < pat.length && currentPattern === 0x2a) {
+      star = p;
+      p += 1;
+      matched = s;
+      continue;
+    }
+    if (star !== -1) {
+      p = star + 1;
+      matched += 1;
+      s = matched;
+      continue;
+    }
+    return false;
+  }
+  while (p < pat.length && pat[p] === 0x2a) {
+    p += 1;
+  }
+  return p === pat.length;
+}
+
+export function gdStringBigrams(value: string): string[] {
+  const points = gdStringCodePoints(value);
+  if (points.length <= 1) {
+    return [];
+  }
+  const result: string[] = [];
+  for (let index = 0; index < points.length - 1; index += 1) {
+    result.push(gdCodePointToString(points[index] ?? 0) + gdCodePointToString(points[index + 1] ?? 0));
+  }
+  return result;
+}
+
+export function gdStringDedent(value: string): string {
+  let result = "";
+  let indent = "";
+  let hasIndent = false;
+  let hasText = false;
+  let lineStart = 0;
+  let indentStop = -1;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code === 0x0a) {
+      if (hasText) {
+        result += value.slice(indentStop, index);
+      }
+      result += "\n";
+      hasText = false;
+      lineStart = index + 1;
+      indentStop = -1;
+    } else if (!hasText) {
+      if (code > 32) {
+        hasText = true;
+        if (!hasIndent) {
+          hasIndent = true;
+          indent = value.slice(lineStart, index);
+          indentStop = index;
+        }
+      }
+      if (hasIndent && indentStop < 0) {
+        const j = index - lineStart;
+        if (j >= indent.length || value.charAt(j) !== indent.charAt(j)) {
+          indentStop = index;
+        }
+      }
+    }
+  }
+  if (hasText) {
+    result += value.slice(indentStop);
+  }
+  return result;
+}
+
+export function gdStringIndent(value: string, prefix: string): string {
+  let result = "";
+  let lineStart = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    if (value.charCodeAt(index) === 0x0a) {
+      if (index === lineStart) {
+        result += "\n";
+      } else {
+        result += prefix + value.slice(lineStart, index + 1);
+      }
+      lineStart = index + 1;
+    }
+  }
+  if (lineStart !== value.length) {
+    result += prefix + value.slice(lineStart);
+  }
+  return result;
+}
+
+function gdPadDecimalsText(value: string, digits: number): string {
+  const dot = value.indexOf(".");
+  if (dot < 0) {
+    if (digits <= 0) {
+      return value;
+    }
+    const base = value + ".";
+    let result = base;
+    for (let i = 0; i < digits; i += 1) {
+      result += "0";
+    }
+    return result;
+  }
+  if (digits <= 0) {
+    return value.slice(0, dot);
+  }
+  const existing = value.length - (dot + 1);
+  if (existing > digits) {
+    return value.slice(0, dot + digits + 1);
+  }
+  let result = value;
+  const zeros = digits - existing;
+  for (let i = 0; i < zeros; i += 1) {
+    result += "0";
+  }
+  return result;
+}
+
+export function gdStringHumanizeSize(size: number): string {
+  let magnitude = 0;
+  let divisor = 1;
+  while (size > divisor * 1024 && magnitude < 6) {
+    divisor *= 1024;
+    magnitude += 1;
+  }
+  if (magnitude === 0) {
+    return gdIntegerToString(BigInt.asUintN(64, BigInt(Math.trunc(size))), 10, false) + " B";
+  }
+  const suffixes = ["", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+  const quotient = Math.trunc(size / divisor);
+  let digits: number;
+  if (quotient < 100) {
+    digits = 2;
+  } else if (quotient < 1024) {
+    digits = 1;
+  } else {
+    digits = 0;
+  }
+  const scaled = size / divisor;
+  return gdPadDecimalsText(gdStringNum(scaled), digits) + " " + (suffixes[magnitude] ?? "");
+}
+
+export function gdStringSimilarity(left: string, right: string): number {
+  if (left === right) {
+    return 1;
+  }
+  const first = gdStringCodePoints(left);
+  const second = gdStringCodePoints(right);
+  if (first.length < 2 || second.length < 2) {
+    return 0;
+  }
+  const firstSize = first.length - 1;
+  const secondSize = second.length - 1;
+  let intersection = 0;
+  for (let i = 0; i < firstSize; i += 1) {
+    const a0 = first[i] ?? 0;
+    const a1 = first[i + 1] ?? 0;
+    for (let j = 0; j < secondSize; j += 1) {
+      if (a0 === second[j] && a1 === second[j + 1]) {
+        intersection += 1;
+        break;
+      }
+    }
+  }
+  return Math.fround((2 * intersection) / (firstSize + secondSize));
+}
+
+export function gdStringIsSubsequenceOf(value: string, text: string, caseInsensitive = false): boolean {
+  const source = gdStringCodePoints(value);
+  if (source.length === 0) {
+    return true;
+  }
+  const target = gdStringCodePoints(text);
+  if (source.length > target.length) {
+    return false;
+  }
+  let index = 0;
+  for (const targetPoint of target) {
+    const sourcePoint = source[index] ?? 0;
+    const equal = caseInsensitive
+      ? gdCodePointToString(sourcePoint).toLowerCase() === gdCodePointToString(targetPoint).toLowerCase()
+      : sourcePoint === targetPoint;
+    if (equal) {
+      index += 1;
+      if (index === source.length) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function gdStringUnicodeAt(value: string, at: number): number {
   if (at < 0 || at >= value.length) {
     throw new RangeError("String.unicode_at index out of range");

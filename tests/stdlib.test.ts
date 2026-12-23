@@ -142,6 +142,17 @@ import {
   gdStringReplaceChars,
   gdStringChr,
   gdStringUnicodeAt,
+  gdStringNum,
+  gdStringNumInt64,
+  gdStringNumUint64,
+  gdStringNumScientific,
+  gdStringMatch,
+  gdStringBigrams,
+  gdStringDedent,
+  gdStringIndent,
+  gdStringHumanizeSize,
+  gdStringSimilarity,
+  gdStringIsSubsequenceOf,
   gdStringUriDecode,
   gdStringUriEncode,
   gdStringMd5Bytes,
@@ -1977,5 +1988,71 @@ describe("P33 string extra contracts", () => {
     expect(gdStringUnicodeAt("😀", 0)).toBe(128512);
     expect(() => gdStringErase("abc", -1)).toThrow(RangeError);
     expect(() => gdStringUnicodeAt("abc", 5)).toThrow(RangeError);
+  });
+});
+
+describe("P34 string numeric and match contracts", () => {
+  it("formats numbers, matches wildcards and measures similarity", () => {
+    expect(gdStringNum(3.14159, 2)).toBe("3.14");
+    expect(gdStringNum(2.0)).toBe("2.0");
+    expect(gdStringNum(1 / 3, 4)).toBe("0.3333");
+    expect(gdStringNum(123.456, 0)).toBe("123");
+    expect(gdStringNum(12.987654321)).toBe("12.987654321");
+    expect(gdStringNum(0.000123456789)).toBe("0.000123456789");
+    expect(gdStringNum(2.5, 0)).toBe("3");
+    expect(gdStringNum(3.5, 0)).toBe("4");
+    expect(gdStringNum(100.0, 2)).toBe("100.0");
+    expect(gdStringNum(-2.5, 1)).toBe("-2.5");
+    expect(gdStringNum(0.5, 0)).toBe("1");
+    expect(gdStringNum(1.005, 2)).toBe("1.0");
+    expect(gdStringNum(1.0000000000000002)).toBe("1.0");
+    expect(gdStringNumInt64(255, 10)).toBe("255");
+    expect(gdStringNumInt64(255, 16)).toBe("ff");
+    expect(gdStringNumInt64(255, 16, true)).toBe("FF");
+    expect(gdStringNumInt64(-255, 2)).toBe("-11111111");
+    expect(gdStringNumInt64(0, 36)).toBe("0");
+    expect(gdStringNumInt64(123456789, 36)).toBe("21i3v9");
+    expect(() => gdStringNumInt64(10, 37)).toThrow(RangeError);
+    expect(gdStringNumUint64(255, 16)).toBe("ff");
+    expect(gdStringNumUint64(0, 2)).toBe("0");
+    expect(gdStringNumUint64(42, 10, true)).toBe("42");
+    expect(gdStringNumScientific(2.0)).toBe("2");
+    expect(gdStringNumScientific(0.1)).toBe("0.1");
+    expect(gdStringNumScientific(1e20)).toBe("1e+20");
+    expect(gdStringNumScientific(1e-7)).toBe("1e-07");
+    expect(gdStringNumScientific(0.0)).toBe("0");
+    expect(gdStringNumScientific(-2.5)).toBe("-2.5");
+    expect(gdStringNumScientific(1 / 3)).toBe("0.3333333333333333");
+    expect(gdStringNumScientific(Number.POSITIVE_INFINITY)).toBe("inf");
+    expect(gdStringNumScientific(Number.NEGATIVE_INFINITY)).toBe("-inf");
+    expect(gdStringNumScientific(Number.NaN)).toBe("nan");
+    expect(gdStringMatch("abc", "a*c", true)).toBe(true);
+    expect(gdStringMatch("abc", "a?c", true)).toBe(true);
+    expect(gdStringMatch("a.c", "a?c", true)).toBe(false);
+    expect(gdStringMatch("abc", "A*C", true)).toBe(false);
+    expect(gdStringMatch("abc", "A*C", false)).toBe(true);
+    expect(gdStringMatch("", "*", true)).toBe(false);
+    expect(gdStringMatch("*", "abc", true)).toBe(false);
+    expect(gdStringMatch("abc", "", true)).toBe(false);
+    expect(gdStringBigrams("abcd")).toEqual(["ab", "bc", "cd"]);
+    expect(gdStringBigrams("a")).toEqual([]);
+    expect(gdStringBigrams("")).toEqual([]);
+    expect(gdStringDedent("    a\n      b\n    c\n")).toBe("a\n  b\nc\n");
+    expect(gdStringDedent("  a\nb")).toBe("a\nb");
+    expect(gdStringIndent("a\n\nb\n", "> ")).toBe("> a\n\n> b\n");
+    expect(gdStringHumanizeSize(0)).toBe("0 B");
+    expect(gdStringHumanizeSize(1023)).toBe("1023 B");
+    expect(gdStringHumanizeSize(1024)).toBe("1024 B");
+    expect(gdStringHumanizeSize(1025)).toBe("1.00 KiB");
+    expect(gdStringHumanizeSize(1048576)).toBe("1024 KiB");
+    expect(gdStringHumanizeSize(1536)).toBe("1.50 KiB");
+    expect(gdStringIsSubsequenceOf("ace", "abcde", false)).toBe(true);
+    expect(gdStringIsSubsequenceOf("acd", "abcde", false)).toBe(true);
+    expect(gdStringIsSubsequenceOf("ACE", "abcde", false)).toBe(false);
+    expect(gdStringIsSubsequenceOf("ace", "ABCDE", true)).toBe(true);
+    expect(gdStringSimilarity("night", "nacht")).toBe(0.25);
+    expect(gdStringSimilarity("abc", "abc")).toBe(1);
+    expect(gdStringSimilarity("a", "a")).toBe(1);
+    expect(gdStringSimilarity("abc", "xyz")).toBe(0);
   });
 });
