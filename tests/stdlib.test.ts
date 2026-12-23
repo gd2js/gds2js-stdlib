@@ -153,6 +153,20 @@ import {
   gdStringHumanizeSize,
   gdStringSimilarity,
   gdStringIsSubsequenceOf,
+  gdStringGetBaseDir,
+  gdStringGetBasename,
+  gdStringGetExtension,
+  gdStringGetFile,
+  gdStringPathJoin,
+  gdStringSimplifyPath,
+  gdStringIsAbsolutePath,
+  gdStringIsRelativePath,
+  gdStringValidateNodeName,
+  gdStringValidateFilename,
+  gdStringIsValidFilename,
+  gdStringIsValidAsciiIdentifier,
+  gdStringIsValidHtmlColor,
+  gdStringUriFileDecode,
   gdStringUriDecode,
   gdStringUriEncode,
   gdStringMd5Bytes,
@@ -2054,5 +2068,57 @@ describe("P34 string numeric and match contracts", () => {
     expect(gdStringSimilarity("abc", "abc")).toBe(1);
     expect(gdStringSimilarity("a", "a")).toBe(1);
     expect(gdStringSimilarity("abc", "xyz")).toBe(0);
+  });
+});
+
+describe("P35 string path and validator contracts", () => {
+  it("handles paths, filenames, identifiers and html colors", () => {
+    expect(gdStringGetBaseDir("res://dir/file.txt")).toBe("res://dir");
+    expect(gdStringGetBasename("res://dir/file.txt")).toBe("res://dir/file");
+    expect(gdStringGetExtension("res://dir/file.txt")).toBe("txt");
+    expect(gdStringGetFile("res://dir/file.txt")).toBe("file.txt");
+    expect(gdStringGetBaseDir("/abs/path.tar.gz")).toBe("/abs");
+    expect(gdStringGetExtension("a\\b\\c.txt")).toBe("txt");
+    expect(gdStringGetFile("a\\b\\c.txt")).toBe("c.txt");
+    expect(gdStringGetBaseDir("//server/share/file")).toBe("//server/share/");
+    expect(gdStringGetBaseDir("user://a/b/")).toBe("user://a/b");
+    expect(gdStringGetBasename(".hidden")).toBe("");
+    expect(gdStringGetExtension(".hidden")).toBe("hidden");
+    expect(gdStringPathJoin("res://a", "b")).toBe("res://a/b");
+    expect(gdStringPathJoin("res://a/", "b")).toBe("res://a/b");
+    expect(gdStringPathJoin("res://a", "/b")).toBe("res://a/b");
+    expect(gdStringPathJoin("", "b")).toBe("b");
+    expect(gdStringSimplifyPath("a/b/../c/./d//e")).toBe("a/c/d/e");
+    expect(gdStringSimplifyPath("res://a/../b")).toBe("res://b");
+    expect(gdStringSimplifyPath("http://host/x/../y")).toBe("http://host/y");
+    expect(gdStringSimplifyPath("user://a/b/")).toBe("user://a/b");
+    expect(gdStringSimplifyPath("a\\b\\c.txt")).toBe("a/b/c.txt");
+    expect(gdStringIsAbsolutePath("res://dir/file.txt")).toBe(true);
+    expect(gdStringIsAbsolutePath("dir/sub/file")).toBe(false);
+    expect(gdStringIsAbsolutePath("C:/win/file")).toBe(true);
+    expect(gdStringIsRelativePath("plain")).toBe(true);
+    expect(gdStringValidateNodeName("a.b:c@d/e\"f%g")).toBe("a_b_c_d_e_f_g");
+    expect(gdStringValidateFilename("  a:f  ")).toBe("a_f");
+    expect(gdStringValidateFilename("a%f")).toBe("a_f");
+    expect(gdStringIsValidFilename("file.txt")).toBe(true);
+    expect(gdStringIsValidFilename("a/b")).toBe(false);
+    expect(gdStringIsValidFilename(" a")).toBe(false);
+    expect(gdStringIsValidFilename("")).toBe(false);
+    expect(gdStringIsValidFilename("a:b")).toBe(false);
+    expect(gdStringIsValidAsciiIdentifier("abc")).toBe(true);
+    expect(gdStringIsValidAsciiIdentifier("_a1")).toBe(true);
+    expect(gdStringIsValidAsciiIdentifier("1a")).toBe(false);
+    expect(gdStringIsValidAsciiIdentifier("a b")).toBe(false);
+    expect(gdStringIsValidAsciiIdentifier("héllo")).toBe(false);
+    expect(gdStringIsValidHtmlColor("#fff")).toBe(true);
+    expect(gdStringIsValidHtmlColor("fff")).toBe(true);
+    expect(gdStringIsValidHtmlColor("#ffaa0088")).toBe(true);
+    expect(gdStringIsValidHtmlColor("#abcd")).toBe(true);
+    expect(gdStringIsValidHtmlColor("#12")).toBe(false);
+    expect(gdStringIsValidHtmlColor("#gggggg")).toBe(false);
+    expect(gdStringUriFileDecode("a%20b%2Fc")).toBe("a b/c");
+    expect(gdStringUriFileDecode("a%2fb")).toBe("a2fb");
+    expect(gdStringUriFileDecode("a+b")).toBe("a+b");
+    expect(gdStringUriFileDecode("a%zzb")).toBe("a%zzb");
   });
 });
