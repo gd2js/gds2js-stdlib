@@ -3768,6 +3768,54 @@ export class GdPackedByteArray {
     return new GdPackedColorArray(result);
   }
 
+  encodeVar(offset: number, value: unknown, kindSpec: string, allowObjects = false): number {
+    void allowObjects;
+    if (offset < 0) {
+      return -1;
+    }
+    const bytes = gdVarToBytes(value, kindSpec);
+    if (offset + bytes.length > this.items.length) {
+      return -1;
+    }
+    for (let index = 0; index < bytes.length; index += 1) {
+      this.items[offset + index] = bytes[index] ?? 0;
+    }
+    return bytes.length;
+  }
+
+  decodeVar(offset: number, allowObjects = false): Variant {
+    void allowObjects;
+    if (offset < 0) {
+      return { kind: "null" };
+    }
+    const reader = new GdVarBinaryReader(this.items.slice(offset));
+    const value = reader.decode();
+    return value === undefined ? { kind: "null" } : value;
+  }
+
+  decodeVarSize(offset: number, allowObjects = false): number {
+    void allowObjects;
+    if (offset < 0) {
+      return 0;
+    }
+    const reader = new GdVarBinaryReader(this.items.slice(offset));
+    const value = reader.decode();
+    return value === undefined ? 0 : reader.offset;
+  }
+
+  hasEncodedVar(offset: number, allowObjects = false): boolean {
+    void allowObjects;
+    if (offset < 0) {
+      return false;
+    }
+    try {
+      const reader = new GdVarBinaryReader(this.items.slice(offset));
+      return reader.decode() !== undefined;
+    } catch {
+      return false;
+    }
+  }
+
   toPrintString(): string {
     return gdPackedPrint(this.items.map((value) => gdFormatInt(value)));
   }

@@ -2543,3 +2543,47 @@ describe("P43 packed byte contracts", () => {
     expect(() => f.toVector3Array()).toThrow(RangeError);
   });
 });
+
+describe("P44 packed byte variant contracts", () => {
+  it("encodes and decodes embedded Variant bytes", () => {
+    const v = new GdPackedByteArray();
+    v.resize(64);
+    const n1 = v.encodeVar(0, new GdVector2(1.5, -2.25), "vector2");
+    const n2 = v.encodeVar(n1, "hi", "String");
+    expect(n1).toBe(12);
+    expect(n2).toBe(12);
+    expect(variantToPrint(v.decodeVar(0))).toBe("(1.5, -2.25)");
+    expect(variantToPrint(v.decodeVar(n1))).toBe("hi");
+    expect(v.decodeVarSize(0)).toBe(12);
+    expect(v.decodeVarSize(n1)).toBe(12);
+    expect(v.hasEncodedVar(0)).toBe(true);
+    expect(v.hasEncodedVar(n1)).toBe(true);
+    const small = new GdPackedByteArray();
+    small.resize(4);
+    expect(small.encodeVar(0, "hello", "String")).toBe(-1);
+    const b = new GdPackedByteArray();
+    b.resize(64);
+    expect(b.encodeVar(0, 42, "int")).toBe(8);
+    expect(variantToPrint(b.decodeVar(0))).toBe("42");
+    expect(b.decodeVarSize(0)).toBe(8);
+    expect(b.hasEncodedVar(0)).toBe(true);
+    const c = new GdPackedByteArray();
+    c.resize(64);
+    expect(c.encodeVar(0, 2.5, "float")).toBe(8);
+    expect(variantToPrint(c.decodeVar(0))).toBe("2.5");
+    expect(c.decodeVarSize(0)).toBe(8);
+    const d = new GdPackedByteArray();
+    d.resize(64);
+    const json = gdJsonParse('{"a": 1}');
+    expect(d.encodeVar(0, json, "Variant")).toBe(28);
+    expect(variantToPrint(d.decodeVar(0))).toBe('{ "a": 1.0 }');
+    expect(d.decodeVarSize(0)).toBe(28);
+    expect(d.hasEncodedVar(0)).toBe(true);
+    const e = new GdPackedByteArray();
+    e.resize(64);
+    expect(e.encodeVar(0, gdStrToVar("[1, 2, 3]"), "Variant")).toBe(32);
+    expect(variantToPrint(e.decodeVar(0))).toBe("[1, 2, 3]");
+    expect(e.decodeVarSize(0)).toBe(32);
+    expect(v.hasEncodedVar(63)).toBe(false);
+  });
+});
