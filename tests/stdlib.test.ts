@@ -2417,3 +2417,48 @@ describe("P41 variant packed contracts", () => {
     expect(gdHashValue(pfDecoded, "Variant")).toBe(455304167);
   });
 });
+
+describe("P42 variant top-level contracts", () => {
+  it("serializes top-level Variant values as construct text and binary", () => {
+    const j1 = gdJsonParse('{"a": 1, "b": [true, null, "x"]}');
+    expect(gdVarToStr(j1, "Variant")).toBe('{\n"a": 1.0,\n"b": [true, null, "x"]\n}');
+    expect(gdVarToStr(gdJsonParse("[1, 2.5, \"hi\"]"), "Variant")).toBe('[1.0, 2.5, "hi"]');
+    expect(gdVarToStr(gdJsonParse("1"), "Variant")).toBe("1.0");
+    expect(gdVarToStr(gdJsonParse("1.5"), "Variant")).toBe("1.5");
+    expect(gdVarToStr(gdJsonParse('"hi"'), "Variant")).toBe('"hi"');
+    expect(gdVarToStr(gdJsonParse("true"), "Variant")).toBe("true");
+    expect(gdVarToStr(gdJsonParse("null"), "Variant")).toBe("null");
+    expect(gdVarToStr(gdJsonParse("[]"), "Variant")).toBe("[]");
+    expect(gdVarToStr(gdJsonParse("{}"), "Variant")).toBe("{}");
+    expect(gdVarToStr(gdJsonParse('{"o": {"x": 1, "y": [1, 2]}}'), "Variant")).toBe(
+      '{\n"o": {\n"x": 1.0,\n"y": [1.0, 2.0]\n}\n}',
+    );
+    expect(gdVarToStr(gdStrToVar("Vector2(1, 2)"), "Variant")).toBe("Vector2(1, 2)");
+    expect(gdVarToStr(gdStrToVar("PackedByteArray(1, 2)"), "Variant")).toBe("PackedByteArray(1, 2)");
+    expect(gdVarToStr(gdStrToVar('[1, 2, true, null, "x"]'), "Variant")).toBe('[1, 2, true, null, "x"]');
+    expect(gdVarToStr(gdStrToVar('{"a": 1, "b": [2, 3]}'), "Variant")).toBe('{\n"a": 1,\n"b": [2, 3]\n}');
+    expect(gdVarToStr(gdJsonParse("[true, false]"), "Variant")).toBe("[true, false]");
+    const j1Bytes = gdVarToBytes(j1, "Variant");
+    expect(j1Bytes.slice(0, 12)).toEqual([27, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0]);
+    const j2 = gdJsonParse('[1, 2.5, "hi"]');
+    const j2Bytes = gdVarToBytes(j2, "Variant");
+    expect(j2Bytes).toEqual([
+      28, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 0, 0, 128, 63, 3, 0, 0, 0, 0, 0, 32, 64, 4, 0, 0, 0, 2,
+      0, 0, 0, 104, 105, 0, 0,
+    ]);
+    expect(variantToPrint(gdBytesToVar(new GdPackedByteArray(j2Bytes)))).toBe('[1.0, 2.5, "hi"]');
+    expect(gdVarToStr(gdBytesToVar(new GdPackedByteArray(j2Bytes)), "Variant")).toBe('[1.0, 2.5, "hi"]');
+    const s1 = gdStrToVar("Vector2(1, 2)");
+    expect(gdVarToBytes(s1, "Variant")).toEqual([5, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 64]);
+    expect(gdVarToStr(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(s1, "Variant"))), "Variant")).toBe(
+      "Vector2(1, 2)",
+    );
+    const sa = gdStrToVar('[1, 2, true, null, "x"]');
+    expect(gdVarToStr(sa, "Variant")).toBe('[1, 2, true, null, "x"]');
+    expect(gdVarToBytes(sa, "Variant").slice(0, 12)).toEqual([28, 0, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0]);
+    const sd = gdStrToVar('{"a": 1, "b": [2, 3]}');
+    expect(gdVarToStr(sd, "Variant")).toBe('{\n"a": 1,\n"b": [2, 3]\n}');
+    expect(gdVarToBytes(sd, "Variant").slice(0, 8)).toEqual([27, 0, 0, 0, 2, 0, 0, 0]);
+    expect(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(gdJsonParse("[true, false]"), "Variant"))).kind).toBe("array");
+  });
+});

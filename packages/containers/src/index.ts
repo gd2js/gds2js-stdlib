@@ -1242,6 +1242,62 @@ function gdVarFormatPacked(kind: string, value: unknown): string | undefined {
   return undefined;
 }
 
+function gdFormatRawVariant(value: unknown): string {
+  if (value instanceof GdArray) {
+    return "[" + value.values().map((item) => gdFormatRawVariant(item)).join(", ") + "]";
+  }
+  if (value instanceof GdDict) {
+    const keys = value.keys();
+    if (keys.length === 0) {
+      return "{}";
+    }
+    const entries = keys.map((key) => {
+      const renderedKey = typeof key === "string" ? '"' + gdEscapeMultiline(key) + '"' : String(key);
+      return `${renderedKey}: ${gdFormatRawVariant(value.get(key))}`;
+    });
+    return "{\n" + entries.join(",\n") + "\n}";
+  }
+  if (value !== null && typeof value === "object" && "kind" in value) {
+    return gdFormatVariantConstruct(value as Variant);
+  }
+  if (typeof value === "string") {
+    return '"' + gdEscapeMultiline(value) + '"';
+  }
+  if (typeof value === "boolean") {
+    return value ? "true" : "false";
+  }
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? gdFormatInt(value) : gdVariantFloatText(value);
+  }
+  return "null";
+}
+
+function gdFormatVariantConstruct(variant: Variant): string {
+  if (variant.kind === "int") return gdFormatInt(variant.value);
+  if (variant.kind === "float") return gdVariantFloatText(variant.value);
+  if (variant.kind === "string") return '"' + gdEscapeMultiline(variant.value) + '"';
+  if (variant.kind === "bool") return gdFormatBool(variant.value);
+  if (variant.kind === "null") return "null";
+  if (variant.kind === "vector2") return gdVarFormatMath("vector2", variant.value) ?? "null";
+  if (variant.kind === "vector2i") return gdVarFormatMath("vector2i", variant.value) ?? "null";
+  if (variant.kind === "vector3") return gdVarFormatMath("vector3", variant.value) ?? "null";
+  if (variant.kind === "vector3i") return gdVarFormatMath("vector3i", variant.value) ?? "null";
+  if (variant.kind === "vector4") return gdVarFormatMath("vector4", variant.value) ?? "null";
+  if (variant.kind === "vector4i") return gdVarFormatMath("vector4i", variant.value) ?? "null";
+  if (variant.kind === "rect2") return gdVarFormatMath("rect2", variant.value) ?? "null";
+  if (variant.kind === "rect2i") return gdVarFormatMath("rect2i", variant.value) ?? "null";
+  if (variant.kind === "color") return gdVarFormatMath("color", variant.value) ?? "null";
+  if (variant.kind === "plane") return gdVarFormatMath("plane", variant.value) ?? "null";
+  if (variant.kind === "quaternion") return gdVarFormatMath("quaternion", variant.value) ?? "null";
+  if (variant.kind === "packed") {
+    return gdVarFormatPacked(`packed:${variant.packedKind}`, variant.value) ?? "null";
+  }
+  if (variant.kind === "array" || variant.kind === "dict") {
+    return gdFormatRawVariant(variant.value);
+  }
+  return gdFormatRawVariant(variant.rawValue);
+}
+
 function gdVarFormatByKind(kind: string, item: unknown): string {
   if (kind === "int") {
     return gdFormatInt(item as number);
@@ -1276,6 +1332,9 @@ function gdVarFormatByKind(kind: string, item: unknown): string {
 }
 
 export function gdVarToStr(value: unknown, kindSpec: string): string {
+  if (kindSpec === "Variant") {
+    return gdFormatVariantConstruct(value as Variant);
+  }
   if (kindSpec === "int") {
     return gdFormatInt(value as number);
   }
@@ -1918,6 +1977,47 @@ function gdBinaryWriteI64(bytes: number[], value: number): void {
   gdWriteU32(bytes, high);
 }
 
+function gdBinaryEncodeRawVariant(value: unknown, bytes: number[]): void {
+  if (value instanceof GdArray) {
+    const items = value.values();
+    gdWriteU32(bytes, 28);
+    gdWriteU32(bytes, items.length);
+    for (const item of items) gdBinaryEncodeRawVariant(item, bytes);
+    return;
+  }
+  if (value instanceof GdDict) {
+    const keys = value.keys();
+    gdWriteU32(bytes, 27);
+    gdWriteU32(bytes, keys.length);
+    for (const key of keys) {
+      if (typeof key === "string") {
+        gdBinaryEncodeVariant(key, "String", bytes);
+      } else {
+        gdBinaryEncodeVariant(Number(key), "int", bytes);
+      }
+      gdBinaryEncodeRawVariant(value.get(key), bytes);
+    }
+    return;
+  }
+  if (value !== null && typeof value === "object" && "kind" in value) {
+    gdBinaryEncodeVariant(value as Variant, "Variant", bytes);
+    return;
+  }
+  if (typeof value === "string") {
+    gdBinaryEncodeVariant(value, "String", bytes);
+    return;
+  }
+  if (typeof value === "boolean") {
+    gdBinaryEncodeVariant(value, "bool", bytes);
+    return;
+  }
+  if (typeof value === "number") {
+    gdBinaryEncodeVariant(value, Number.isInteger(value) ? "int" : "float", bytes);
+    return;
+  }
+  gdWriteU32(bytes, 0);
+}
+
 function gdBinaryEncodeVariant(value: unknown, kindSpec: string, bytes: number[]): void {
   if (kindSpec === "int") {
     const intValue = value as number;
@@ -2178,7 +2278,7 @@ function gdBinaryEncodeVariant(value: unknown, kindSpec: string, bytes: number[]
       else if (variant.kind === "packed") gdBinaryEncodeVariant(variant.value, `packed:${variant.packedKind}`, bytes);
       else if (variant.kind === "array") gdBinaryEncodeVariant(variant.value, "array:Variant", bytes);
       else if (variant.kind === "dict") gdBinaryEncodeVariant(variant.value, "dict:Variant:Variant", bytes);
-      else if (variant.kind === "json") gdBinaryEncodeVariant(variant.rawValue, "Variant", bytes);
+      else if (variant.kind === "json") gdBinaryEncodeRawVariant(variant.rawValue, bytes);
       else throw new RangeError("var_to_bytes cannot encode this Variant");
       return;
     }
