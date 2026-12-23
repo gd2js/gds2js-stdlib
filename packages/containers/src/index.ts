@@ -39,6 +39,21 @@ export type Variant =
       readonly printValue: string;
       readonly jsonValue: string;
       readonly rawValue: GdElement | GdArray | GdDict;
+    }
+  | {
+      readonly kind: "packed";
+      readonly packedKind: string;
+      readonly value:
+        | GdPackedByteArray
+        | GdPackedInt32Array
+        | GdPackedInt64Array
+        | GdPackedFloat32Array
+        | GdPackedFloat64Array
+        | GdPackedStringArray
+        | GdPackedVector2Array
+        | GdPackedVector3Array
+        | GdPackedVector4Array
+        | GdPackedColorArray;
     };
 
 export type GdElement = number | string | boolean | null | Variant | GdArray | GdDict;
@@ -1066,7 +1081,34 @@ function gdEscapeMultiline(value: string): string {
   return escaped;
 }
 
+function gdDoubleSciText(value: number): string {
+  if (Number.isNaN(value)) {
+    return "nan";
+  }
+  if (value === Number.POSITIVE_INFINITY) {
+    return "inf";
+  }
+  if (value === Number.NEGATIVE_INFINITY) {
+    return "-inf";
+  }
+  if (value === 0) {
+    return "0";
+  }
+  const text = gdVariantFloatText(value);
+  return text.endsWith(".0") ? text.slice(0, -2) : text;
+}
+
 function gdVarTypeName(kind: string): string {
+  if (kind === "packed:byte") return "PackedByteArray";
+  if (kind === "packed:int32") return "PackedInt32Array";
+  if (kind === "packed:int64") return "PackedInt64Array";
+  if (kind === "packed:float32") return "PackedFloat32Array";
+  if (kind === "packed:float64") return "PackedFloat64Array";
+  if (kind === "packed:string") return "PackedStringArray";
+  if (kind === "packed:vector2") return "PackedVector2Array";
+  if (kind === "packed:vector3") return "PackedVector3Array";
+  if (kind === "packed:vector4") return "PackedVector4Array";
+  if (kind === "packed:color") return "PackedColorArray";
   if (kind === "String") return "String";
   if (kind === "int") return "int";
   if (kind === "float") return "float";
@@ -1138,6 +1180,68 @@ function gdVarFormatMath(kind: string, value: unknown): string | undefined {
   return undefined;
 }
 
+function gdVarFormatPacked(kind: string, value: unknown): string | undefined {
+  if (!kind.startsWith("packed:")) {
+    return undefined;
+  }
+  const packedKind = kind.slice(7);
+  const f32 = gdFloat32SciText;
+  const f64 = gdDoubleSciText;
+  if (packedKind === "byte") {
+    const items = (value as GdPackedByteArray).values();
+    return `PackedByteArray(${items.join(", ")})`;
+  }
+  if (packedKind === "int32") {
+    const items = (value as GdPackedInt32Array).values();
+    return `PackedInt32Array(${items.join(", ")})`;
+  }
+  if (packedKind === "int64") {
+    const items = (value as GdPackedInt64Array).values();
+    return `PackedInt64Array(${items.join(", ")})`;
+  }
+  if (packedKind === "float32") {
+    const items = (value as GdPackedFloat32Array).values();
+    return `PackedFloat32Array(${items.map((item) => f32(item)).join(", ")})`;
+  }
+  if (packedKind === "float64") {
+    const items = (value as GdPackedFloat64Array).values();
+    return `PackedFloat64Array(${items.map((item) => f64(item)).join(", ")})`;
+  }
+  if (packedKind === "string") {
+    const items = (value as GdPackedStringArray).values();
+    return `PackedStringArray(${items.map((item) => '"' + gdEscapeMultiline(item) + '"').join(", ")})`;
+  }
+  if (packedKind === "vector2") {
+    const parts: string[] = [];
+    for (const item of (value as GdPackedVector2Array).values()) {
+      parts.push(f32(item.x), f32(item.y));
+    }
+    return `PackedVector2Array(${parts.join(", ")})`;
+  }
+  if (packedKind === "vector3") {
+    const parts: string[] = [];
+    for (const item of (value as GdPackedVector3Array).values()) {
+      parts.push(f32(item.x), f32(item.y), f32(item.z));
+    }
+    return `PackedVector3Array(${parts.join(", ")})`;
+  }
+  if (packedKind === "vector4") {
+    const parts: string[] = [];
+    for (const item of (value as GdPackedVector4Array).values()) {
+      parts.push(f32(item.x), f32(item.y), f32(item.z), f32(item.w));
+    }
+    return `PackedVector4Array(${parts.join(", ")})`;
+  }
+  if (packedKind === "color") {
+    const parts: string[] = [];
+    for (const item of (value as GdPackedColorArray).values()) {
+      parts.push(f32(item.r), f32(item.g), f32(item.b), f32(item.a));
+    }
+    return `PackedColorArray(${parts.join(", ")})`;
+  }
+  return undefined;
+}
+
 function gdVarFormatByKind(kind: string, item: unknown): string {
   if (kind === "int") {
     return gdFormatInt(item as number);
@@ -1159,6 +1263,10 @@ function gdVarFormatByKind(kind: string, item: unknown): string {
       return variantToPrint(item as Variant);
     }
     return gdValueToPrint(item as GdElement);
+  }
+  const packedText = gdVarFormatPacked(kind, item);
+  if (packedText !== undefined) {
+    return packedText;
   }
   const mathText = gdVarFormatMath(kind, item);
   if (mathText !== undefined) {
@@ -1212,6 +1320,61 @@ export function gdVarToStr(value: unknown, kindSpec: string): string {
     return `Dictionary[${gdVarTypeName(keyKind)}, ${gdVarTypeName(valueKind)}](${body})`;
   }
   return gdVarFormatByKind(kindSpec, value);
+}
+
+type GdPackedVariantValue =
+  | GdPackedByteArray
+  | GdPackedInt32Array
+  | GdPackedInt64Array
+  | GdPackedFloat32Array
+  | GdPackedFloat64Array
+  | GdPackedStringArray
+  | GdPackedVector2Array
+  | GdPackedVector3Array
+  | GdPackedVector4Array
+  | GdPackedColorArray;
+
+function gdPackedConstruct(
+  packedKind: string,
+  numbers: readonly number[],
+  strings: readonly string[],
+): GdPackedVariantValue {
+  if (packedKind === "byte") return new GdPackedByteArray(numbers);
+  if (packedKind === "int32") return new GdPackedInt32Array(numbers);
+  if (packedKind === "int64") return new GdPackedInt64Array(numbers);
+  if (packedKind === "float32") return new GdPackedFloat32Array(numbers);
+  if (packedKind === "float64") return new GdPackedFloat64Array(numbers);
+  if (packedKind === "string") return new GdPackedStringArray(strings);
+  if (packedKind === "vector2") {
+    const items: GdVector2[] = [];
+    for (let index = 0; index + 1 < numbers.length; index += 2) {
+      items.push(new GdVector2(numbers[index] ?? 0, numbers[index + 1] ?? 0));
+    }
+    return new GdPackedVector2Array(items);
+  }
+  if (packedKind === "vector3") {
+    const items: GdVector3[] = [];
+    for (let index = 0; index + 2 < numbers.length; index += 3) {
+      items.push(new GdVector3(numbers[index] ?? 0, numbers[index + 1] ?? 0, numbers[index + 2] ?? 0));
+    }
+    return new GdPackedVector3Array(items);
+  }
+  if (packedKind === "vector4") {
+    const items: GdVector4[] = [];
+    for (let index = 0; index + 3 < numbers.length; index += 4) {
+      items.push(
+        new GdVector4(numbers[index] ?? 0, numbers[index + 1] ?? 0, numbers[index + 2] ?? 0, numbers[index + 3] ?? 0),
+      );
+    }
+    return new GdPackedVector4Array(items);
+  }
+  const colors: GdColor[] = [];
+  for (let index = 0; index + 3 < numbers.length; index += 4) {
+    colors.push(
+      new GdColor(numbers[index] ?? 0, numbers[index + 1] ?? 0, numbers[index + 2] ?? 0, numbers[index + 3] ?? 0),
+    );
+  }
+  return new GdPackedColorArray(colors);
 }
 
 class GdVarParser {
@@ -1479,6 +1642,62 @@ class GdVarParser {
         if (mathKind === "plane") return { kind: "plane", value: new GdPlane(n(0), n(1), n(2), n(3)) };
         return { kind: "quaternion", value: new GdQuaternion(n(0), n(1), n(2), n(3)) };
       }
+      const packedConstructors: Readonly<Record<string, string>> = {
+        PackedByteArray: "byte",
+        PackedInt32Array: "int32",
+        PackedInt64Array: "int64",
+        PackedFloat32Array: "float32",
+        PackedFloat64Array: "float64",
+        PackedStringArray: "string",
+        PackedVector2Array: "vector2",
+        PackedVector3Array: "vector3",
+        PackedVector4Array: "vector4",
+        PackedColorArray: "color",
+      };
+      const packedKind = packedConstructors[word];
+      if (packedKind !== undefined) {
+        this.skipWhitespace();
+        if (this.peek() !== "(") return undefined;
+        this.position += 1;
+        this.skipWhitespace();
+        if (this.peek() === ")") {
+          this.position += 1;
+          return { kind: "packed", packedKind, value: gdPackedConstruct(packedKind, [], []) };
+        }
+        const numbers: number[] = [];
+        const strings: string[] = [];
+        for (;;) {
+          const argument = this.parseValue();
+          if (argument === undefined) return undefined;
+          if (packedKind === "string") {
+            if (argument.kind !== "string") return undefined;
+            strings.push(argument.value);
+          } else if (argument.kind === "int" || argument.kind === "float") {
+            numbers.push(argument.value);
+          } else {
+            return undefined;
+          }
+          this.skipWhitespace();
+          const next = this.peek();
+          if (next === ",") {
+            this.position += 1;
+            continue;
+          }
+          if (next === ")") {
+            this.position += 1;
+            break;
+          }
+          return undefined;
+        }
+        if (packedKind === "vector2" && numbers.length % 2 !== 0) return undefined;
+        if (
+          (packedKind === "vector3" || packedKind === "vector4" || packedKind === "color") &&
+          numbers.length % (packedKind === "vector3" ? 3 : 4) !== 0
+        ) {
+          return undefined;
+        }
+        return { kind: "packed", packedKind, value: gdPackedConstruct(packedKind, numbers, strings) };
+      }
       if (word === "Array" || word === "Dictionary") {
         if (this.peek() !== "[") return undefined;
         let depth = 0;
@@ -1691,6 +1910,14 @@ function gdBinaryWriteString(bytes: number[], value: string): void {
   }
 }
 
+function gdBinaryWriteI64(bytes: number[], value: number): void {
+  const big = BigInt.asUintN(64, BigInt(Math.trunc(value)));
+  const low = Number(big % 4294967296n);
+  const high = Number(big / 4294967296n);
+  gdWriteU32(bytes, low);
+  gdWriteU32(bytes, high);
+}
+
 function gdBinaryEncodeVariant(value: unknown, kindSpec: string, bytes: number[]): void {
   if (kindSpec === "int") {
     const intValue = value as number;
@@ -1829,6 +2056,106 @@ function gdBinaryEncodeVariant(value: unknown, kindSpec: string, bytes: number[]
     gdBinaryWriteFloat(bytes, c.a);
     return;
   }
+  if (kindSpec.startsWith("packed:")) {
+    const packedKind = kindSpec.slice(7);
+    if (packedKind === "byte") {
+      const items = (value as GdPackedByteArray).values();
+      gdWriteU32(bytes, 29);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) bytes.push(item & 0xff);
+      const pad = (4 - (items.length % 4)) % 4;
+      for (let index = 0; index < pad; index += 1) bytes.push(0);
+      return;
+    }
+    if (packedKind === "int32") {
+      const items = (value as GdPackedInt32Array).values();
+      gdWriteU32(bytes, 30);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) gdWriteU32(bytes, item >>> 0);
+      return;
+    }
+    if (packedKind === "int64") {
+      const items = (value as GdPackedInt64Array).values();
+      gdWriteU32(bytes, 31);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) gdBinaryWriteI64(bytes, item);
+      return;
+    }
+    if (packedKind === "float32") {
+      const items = (value as GdPackedFloat32Array).values();
+      gdWriteU32(bytes, 32);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) gdBinaryWriteFloat(bytes, item);
+      return;
+    }
+    if (packedKind === "float64") {
+      const items = (value as GdPackedFloat64Array).values();
+      gdWriteU32(bytes, 33);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) for (const byte of gdDoubleToBytes(item)) bytes.push(byte);
+      return;
+    }
+    if (packedKind === "string") {
+      const items = (value as GdPackedStringArray).values();
+      gdWriteU32(bytes, 34);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) {
+        const data = gdStringToUtf8Buffer(item);
+        gdWriteU32(bytes, data.length + 1);
+        for (const byte of data) bytes.push(byte);
+        bytes.push(0);
+        const pad = (4 - ((data.length + 1) % 4)) % 4;
+        for (let index = 0; index < pad; index += 1) bytes.push(0);
+      }
+      return;
+    }
+    if (packedKind === "vector2") {
+      const items = (value as GdPackedVector2Array).values();
+      gdWriteU32(bytes, 35);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) {
+        gdBinaryWriteFloat(bytes, item.x);
+        gdBinaryWriteFloat(bytes, item.y);
+      }
+      return;
+    }
+    if (packedKind === "vector3") {
+      const items = (value as GdPackedVector3Array).values();
+      gdWriteU32(bytes, 36);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) {
+        gdBinaryWriteFloat(bytes, item.x);
+        gdBinaryWriteFloat(bytes, item.y);
+        gdBinaryWriteFloat(bytes, item.z);
+      }
+      return;
+    }
+    if (packedKind === "color") {
+      const items = (value as GdPackedColorArray).values();
+      gdWriteU32(bytes, 37);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) {
+        gdBinaryWriteFloat(bytes, item.r);
+        gdBinaryWriteFloat(bytes, item.g);
+        gdBinaryWriteFloat(bytes, item.b);
+        gdBinaryWriteFloat(bytes, item.a);
+      }
+      return;
+    }
+    if (packedKind === "vector4") {
+      const items = (value as GdPackedVector4Array).values();
+      gdWriteU32(bytes, 38);
+      gdWriteU32(bytes, items.length);
+      for (const item of items) {
+        gdBinaryWriteFloat(bytes, item.x);
+        gdBinaryWriteFloat(bytes, item.y);
+        gdBinaryWriteFloat(bytes, item.z);
+        gdBinaryWriteFloat(bytes, item.w);
+      }
+      return;
+    }
+    throw new RangeError("var_to_bytes cannot encode this packed array");
+  }
   if (kindSpec === "Variant") {
     if (value !== null && typeof value === "object" && "kind" in value) {
       const variant = value as Variant;
@@ -1848,6 +2175,7 @@ function gdBinaryEncodeVariant(value: unknown, kindSpec: string, bytes: number[]
       else if (variant.kind === "color") gdBinaryEncodeVariant(variant.value, "color", bytes);
       else if (variant.kind === "plane") gdBinaryEncodeVariant(variant.value, "plane", bytes);
       else if (variant.kind === "quaternion") gdBinaryEncodeVariant(variant.value, "quaternion", bytes);
+      else if (variant.kind === "packed") gdBinaryEncodeVariant(variant.value, `packed:${variant.packedKind}`, bytes);
       else if (variant.kind === "array") gdBinaryEncodeVariant(variant.value, "array:Variant", bytes);
       else if (variant.kind === "dict") gdBinaryEncodeVariant(variant.value, "dict:Variant:Variant", bytes);
       else if (variant.kind === "json") gdBinaryEncodeVariant(variant.rawValue, "Variant", bytes);
@@ -1958,6 +2286,13 @@ class GdVarBinaryReader {
     const value = gdFloat32FromBytes(this.bytes, this.position);
     if (value === undefined) return undefined;
     this.position += 4;
+    return value;
+  }
+
+  readFloat64(): number | undefined {
+    const value = gdDoubleFromBytes(this.bytes, this.position);
+    if (value === undefined) return undefined;
+    this.position += 8;
     return value;
   }
 
@@ -2109,6 +2444,132 @@ class GdVarBinaryReader {
       const a = this.readFloat32();
       if (r === undefined || g === undefined || b === undefined || a === undefined) return undefined;
       return { kind: "color", value: new GdColor(r, g, b, a) };
+    }
+    if (type === 29) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const pad = (4 - (count % 4)) % 4;
+      const data = this.readBytes(count + pad);
+      if (data === undefined) return undefined;
+      return { kind: "packed", packedKind: "byte", value: new GdPackedByteArray(data.slice(0, count)) };
+    }
+    if (type === 30) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: number[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const item = this.readSigned32();
+        if (item === undefined) return undefined;
+        items.push(item);
+      }
+      return { kind: "packed", packedKind: "int32", value: new GdPackedInt32Array(items) };
+    }
+    if (type === 31) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: number[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const low = this.readU32();
+        const high = this.readU32();
+        if (low === undefined || high === undefined) return undefined;
+        const value = high >= 0x80000000 ? (high - 4294967296) * 4294967296 + low : high * 4294967296 + low;
+        if (!Number.isSafeInteger(value)) {
+          throw new RangeError("bytes_to_var integer is outside the safe integer range");
+        }
+        items.push(value);
+      }
+      return { kind: "packed", packedKind: "int64", value: new GdPackedInt64Array(items) };
+    }
+    if (type === 32) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: number[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const item = this.readFloat32();
+        if (item === undefined) return undefined;
+        items.push(item);
+      }
+      return { kind: "packed", packedKind: "float32", value: new GdPackedFloat32Array(items) };
+    }
+    if (type === 33) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: number[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const item = this.readFloat64();
+        if (item === undefined) return undefined;
+        items.push(item);
+      }
+      return { kind: "packed", packedKind: "float64", value: new GdPackedFloat64Array(items) };
+    }
+    if (type === 34) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: string[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const length = this.readU32();
+        if (length === undefined) return undefined;
+        const data = this.readBytes(length);
+        if (data === undefined) return undefined;
+        const pad = (4 - (length % 4)) % 4;
+        const padding = this.readBytes(pad);
+        if (padding === undefined) return undefined;
+        items.push(gdUtf8DecodeBytes(data.slice(0, Math.max(0, length - 1))));
+      }
+      return { kind: "packed", packedKind: "string", value: new GdPackedStringArray(items) };
+    }
+    if (type === 35) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: GdVector2[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const x = this.readFloat32();
+        const y = this.readFloat32();
+        if (x === undefined || y === undefined) return undefined;
+        items.push(new GdVector2(x, y));
+      }
+      return { kind: "packed", packedKind: "vector2", value: new GdPackedVector2Array(items) };
+    }
+    if (type === 36) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: GdVector3[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const x = this.readFloat32();
+        const y = this.readFloat32();
+        const z = this.readFloat32();
+        if (x === undefined || y === undefined || z === undefined) return undefined;
+        items.push(new GdVector3(x, y, z));
+      }
+      return { kind: "packed", packedKind: "vector3", value: new GdPackedVector3Array(items) };
+    }
+    if (type === 37) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: GdColor[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const r = this.readFloat32();
+        const g = this.readFloat32();
+        const b = this.readFloat32();
+        const a = this.readFloat32();
+        if (r === undefined || g === undefined || b === undefined || a === undefined) return undefined;
+        items.push(new GdColor(r, g, b, a));
+      }
+      return { kind: "packed", packedKind: "color", value: new GdPackedColorArray(items) };
+    }
+    if (type === 38) {
+      const count = this.readU32();
+      if (count === undefined) return undefined;
+      const items: GdVector4[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const x = this.readFloat32();
+        const y = this.readFloat32();
+        const z = this.readFloat32();
+        const w = this.readFloat32();
+        if (x === undefined || y === undefined || z === undefined || w === undefined) return undefined;
+        items.push(new GdVector4(x, y, z, w));
+      }
+      return { kind: "packed", packedKind: "vector4", value: new GdPackedVector4Array(items) };
     }
     if (type === 28) {
       const kindBits = (header >>> 16) & 3;
@@ -2370,6 +2831,7 @@ function gdHashElement(value: GdHashInput, kind: string, depth = 0): number {
       if (variant.kind === "color") return gdHashElement(variant.value, "color", depth);
       if (variant.kind === "plane") return gdHashElement(variant.value, "plane", depth);
       if (variant.kind === "quaternion") return gdHashElement(variant.value, "quaternion", depth);
+      if (variant.kind === "packed") return gdHashElement(variant.value, `packed:${variant.packedKind}`, depth);
       if (variant.kind === "array") return gdHashVariantRaw(variant.value, depth);
       if (variant.kind === "dict") return gdHashVariantRaw(variant.value, depth);
       if (variant.kind === "json") return gdHashVariantRaw(variant.rawValue, depth);
@@ -3534,6 +3996,9 @@ function gdJsonWrite(value: GdElement | GdArray | GdDict, indent: string, sortKe
     ) {
       throw new RangeError("JSON cannot represent a math variant");
     }
+    if (value.kind === "packed") {
+      throw new RangeError("JSON cannot represent a packed array variant");
+    }
     if (value.kind === "array" || value.kind === "dict") return gdJsonWrite(value.value, indent, sortKeys, level);
     return gdJsonWrite(value.value, indent, sortKeys, level);
   }
@@ -3672,6 +4137,8 @@ export function variantToPrint(value: Variant): string {
     case "plane":
     case "quaternion":
       return value.value.toPrintString();
+    case "packed":
+      return (value.value as { toPrintString(): string }).toPrintString();
     case "array":
     case "dict":
       return value.value.toPrintString();
@@ -3720,6 +4187,18 @@ export function variantTypeCode(value: Variant): number {
       return 28;
     case "json":
       return 20;
+    case "packed":
+      if (value.packedKind === "byte") return 29;
+      if (value.packedKind === "int32") return 30;
+      if (value.packedKind === "int64") return 31;
+      if (value.packedKind === "float32") return 32;
+      if (value.packedKind === "float64") return 33;
+      if (value.packedKind === "string") return 34;
+      if (value.packedKind === "vector2") return 35;
+      if (value.packedKind === "vector3") return 36;
+      if (value.packedKind === "color") return 37;
+      if (value.packedKind === "vector4") return 38;
+      return 0;
   }
 }
 

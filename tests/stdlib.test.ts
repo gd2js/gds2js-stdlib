@@ -2333,3 +2333,87 @@ describe("P40 variant math contracts", () => {
     expect(gdHashValue(gdStrToVar("Color(1, 0.5, 0, 1)"), "Variant")).toBe(513672924);
   });
 });
+
+describe("P41 variant packed contracts", () => {
+  it("serializes packed arrays as text and binary Variants", () => {
+    const pb = new GdPackedByteArray([1, 2, 255]);
+    expect(gdVarToStr(pb, "packed:byte")).toBe("PackedByteArray(1, 2, 255)");
+    expect(gdVarToBytes(pb, "packed:byte")).toEqual([29, 0, 0, 0, 3, 0, 0, 0, 1, 2, 255, 0]);
+    const pi = new GdPackedInt32Array([-1, 0, 42]);
+    expect(gdVarToStr(pi, "packed:int32")).toBe("PackedInt32Array(-1, 0, 42)");
+    expect(gdVarToBytes(pi, "packed:int32")).toEqual([
+      30, 0, 0, 0, 3, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0, 42, 0, 0, 0,
+    ]);
+    const pl = new GdPackedInt64Array([-5, 123456]);
+    expect(gdVarToStr(pl, "packed:int64")).toBe("PackedInt64Array(-5, 123456)");
+    expect(gdVarToBytes(pl, "packed:int64")).toEqual([
+      31, 0, 0, 0, 2, 0, 0, 0, 251, 255, 255, 255, 255, 255, 255, 255, 64, 226, 1, 0, 0, 0, 0, 0,
+    ]);
+    const pf = new GdPackedFloat32Array([1.5, 0.123456789, -2.0]);
+    expect(gdVarToStr(pf, "packed:float32")).toBe("PackedFloat32Array(1.5, 0.12345679, -2)");
+    expect(gdVarToBytes(pf, "packed:float32")).toEqual([
+      32, 0, 0, 0, 3, 0, 0, 0, 0, 0, 192, 63, 234, 214, 252, 61, 0, 0, 0, 192,
+    ]);
+    const pd = new GdPackedFloat64Array([0.1, 2.5, 3.0]);
+    expect(gdVarToStr(pd, "packed:float64")).toBe("PackedFloat64Array(0.1, 2.5, 3)");
+    expect(gdVarToBytes(pd, "packed:float64")).toEqual([
+      33, 0, 0, 0, 3, 0, 0, 0, 154, 153, 153, 153, 153, 153, 185, 63, 0, 0, 0, 0, 0, 0, 4, 64, 0, 0, 0, 0,
+      0, 0, 8, 64,
+    ]);
+    const ps = new GdPackedStringArray(["a", "b c", "q\"x"]);
+    expect(gdVarToStr(ps, "packed:string")).toBe('PackedStringArray("a", "b c", "q\\"x")');
+    expect(gdVarToBytes(ps, "packed:string")).toEqual([
+      34, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 97, 0, 0, 0, 4, 0, 0, 0, 98, 32, 99, 0, 4, 0, 0, 0, 113,
+      34, 120, 0,
+    ]);
+    const pv2 = new GdPackedVector2Array([new GdVector2(1.5, -2.25), new GdVector2(3, 4)]);
+    expect(gdVarToStr(pv2, "packed:vector2")).toBe("PackedVector2Array(1.5, -2.25, 3, 4)");
+    expect(gdVarToBytes(pv2, "packed:vector2")).toEqual([
+      35, 0, 0, 0, 2, 0, 0, 0, 0, 0, 192, 63, 0, 0, 16, 192, 0, 0, 64, 64, 0, 0, 128, 64,
+    ]);
+    const pv3 = new GdPackedVector3Array([new GdVector3(1, 2, 3.5)]);
+    expect(gdVarToStr(pv3, "packed:vector3")).toBe("PackedVector3Array(1, 2, 3.5)");
+    const pv4 = new GdPackedVector4Array([new GdVector4(1, 2, 3, 4.5)]);
+    expect(gdVarToStr(pv4, "packed:vector4")).toBe("PackedVector4Array(1, 2, 3, 4.5)");
+    expect(gdVarToBytes(pv4, "packed:vector4")[0]).toBe(38);
+    const pc = new GdPackedColorArray([new GdColor(0.25, 0.5, 0.75, 1)]);
+    expect(gdVarToStr(pc, "packed:color")).toBe("PackedColorArray(0.25, 0.5, 0.75, 1)");
+    expect(gdVarToBytes(pc, "packed:color")[0]).toBe(37);
+    expect(gdVarToStr(new GdPackedByteArray([]), "packed:byte")).toBe("PackedByteArray()");
+    expect(gdVarToBytes(new GdPackedByteArray([]), "packed:byte")).toEqual([29, 0, 0, 0, 0, 0, 0, 0]);
+    expect(gdVarToBytes(new GdPackedStringArray([]), "packed:string")).toEqual([34, 0, 0, 0, 0, 0, 0, 0]);
+    const decoded = gdStrToVar("PackedByteArray(1, 2, 255)");
+    expect(decoded.kind).toBe("packed");
+    expect(variantToPrint(decoded)).toBe("[1, 2, 255]");
+    expect(variantTypeCode(decoded)).toBe(29);
+    expect(variantTypeCode(gdStrToVar('PackedStringArray("a")'))).toBe(34);
+    expect(variantTypeCode(gdStrToVar("PackedColorArray(1, 0, 0, 1)"))).toBe(37);
+    const pfDecoded = gdStrToVar("PackedFloat32Array(1.5, 0.12345679, -2)");
+    expect(variantToPrint(pfDecoded)).toBe("[1.5, 0.12345679104328, -2.0]");
+    expect(variantToPrint(gdStrToVar('PackedStringArray("a", "b c", "q\\"x")'))).toBe('["a", "b c", "q\\"x"]');
+    expect(variantToPrint(gdStrToVar("PackedVector2Array(1.5, -2.25, 3, 4)"))).toBe("[(1.5, -2.25), (3.0, 4.0)]");
+    expect(variantToPrint(gdStrToVar("PackedColorArray(0.25, 0.5, 0.75, 1)"))).toBe("[(0.25, 0.5, 0.75, 1.0)]");
+    const roundByte = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(pb, "packed:byte")));
+    expect(variantToPrint(roundByte)).toBe("[1, 2, 255]");
+    expect(variantTypeCode(roundByte)).toBe(29);
+    const roundFloat = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(pf, "packed:float32")));
+    expect(variantToPrint(roundFloat)).toBe("[1.5, 0.12345679104328, -2.0]");
+    expect(variantTypeCode(roundFloat)).toBe(32);
+    const roundStrings = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(ps, "packed:string")));
+    expect(variantToPrint(roundStrings)).toBe('["a", "b c", "q\\"x"]');
+    const roundVec2 = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(pv2, "packed:vector2")));
+    expect(variantToPrint(roundVec2)).toBe("[(1.5, -2.25), (3.0, 4.0)]");
+    expect(variantTypeCode(roundVec2)).toBe(35);
+    const roundVec3 = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(pv3, "packed:vector3")));
+    expect(variantToPrint(roundVec3)).toBe("[(1.0, 2.0, 3.5)]");
+    const roundVec4 = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(pv4, "packed:vector4")));
+    expect(variantToPrint(roundVec4)).toBe("[(1.0, 2.0, 3.0, 4.5)]");
+    expect(variantTypeCode(roundVec4)).toBe(38);
+    const roundColor = gdBytesToVar(new GdPackedByteArray(gdVarToBytes(pc, "packed:color")));
+    expect(variantToPrint(roundColor)).toBe("[(0.25, 0.5, 0.75, 1.0)]");
+    expect(variantTypeCode(roundColor)).toBe(37);
+    expect(gdHashValue(decoded, "Variant")).toBe(4224379023);
+    expect(gdHashValue(roundByte, "Variant")).toBe(4224379023);
+    expect(gdHashValue(pfDecoded, "Variant")).toBe(455304167);
+  });
+});
