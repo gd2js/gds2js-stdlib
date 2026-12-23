@@ -2262,3 +2262,24 @@ describe("P38 hash variant contracts", () => {
     ).toBe(1670014775);
   });
 });
+
+describe("P39 color okhsl contracts", () => {
+  it("converts okhsl colors with gamut mapping and clamping", () => {
+    expect(GdColor.fromOkHsl(0.0, 0.0, 0.0).toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+    expect(GdColor.fromOkHsl(0.0, 0.0, 1.0).toPrintString()).toBe("(1.0, 1.0, 1.0, 1.0)");
+    expect(GdColor.fromOkHsl(0.0, 0.0, 0.5).toPrintString()).toBe("(0.4662, 0.4662, 0.4662, 1.0)");
+    expect(GdColor.fromOkHsl(0.0, 1.0, 0.5).toPrintString()).toBe("(0.8419, 0.0, 0.4449, 1.0)");
+    expect(GdColor.fromOkHsl(0.3333, 1.0, 0.5).toPrintString()).toBe("(0.4292, 0.5084, 0.0, 1.0)");
+    expect(GdColor.fromOkHsl(0.6667, 1.0, 0.5).toPrintString()).toBe("(0.0, 0.4981, 0.7345, 1.0)");
+    expect(GdColor.fromOkHsl(0.5, 0.5, 0.5, 0.25).toPrintString()).toBe("(0.2788, 0.5179, 0.4723, 0.25)");
+    expect(GdColor.fromOkHsl(0.1, 0.8, 0.7).toPrintString()).toBe("(0.9496, 0.5463, 0.4373, 1.0)");
+    expect(GdColor.fromOkHsl(0.9, 0.3, 0.2, 0.5).toPrintString()).toBe("(0.2194, 0.1548, 0.2246, 0.5)");
+    expect(GdColor.fromOkHsl(-0.25, 0.6, 0.4).toPrintString()).toBe("(0.2659, 0.3444, 0.635, 1.0)");
+    expect(GdColor.fromOkHsl(1.3, 0.9, 0.8).toPrintString()).toBe("(0.8241, 0.8072, 0.1453, 1.0)");
+    expect(GdColor.fromOkHsl(0.2, 1.5, 0.5).toPrintString()).toBe("(0.6518, 0.4042, 0.0, 1.0)");
+    expect(GdColor.fromOkHsl(0.2, 0.5, -0.5).toPrintString()).toBe("(0.0, 0.0, 0.0, 1.0)");
+    expect(GdColor.fromOkHsl(0.25, 0.0, 0.5).toPrintString()).toBe("(0.4662, 0.4662, 0.4662, 1.0)");
+    expect(GdColor.fromOkHsl(0.75, 1.0, 0.9).toPrintString()).toBe("(0.846, 0.8865, 1.0, 1.0)");
+    expect(GdColor.fromOkHsl(0.4, 0.2, 0.6).toPrintString()).toBe("(0.5162, 0.5928, 0.5128, 1.0)");
+  });
+});
