@@ -24,7 +24,12 @@ export type Variant =
   | { readonly kind: "vector3"; readonly value: GdVector3 }
   | { readonly kind: "array"; readonly value: GdArray }
   | { readonly kind: "dict"; readonly value: GdDict }
-  | { readonly kind: "json"; readonly printValue: string; readonly jsonValue: string };
+  | {
+      readonly kind: "json";
+      readonly printValue: string;
+      readonly jsonValue: string;
+      readonly rawValue: GdElement | GdArray | GdDict;
+    };
 
 export type GdElement = number | string | boolean | null | Variant | GdArray | GdDict;
 
@@ -1876,6 +1881,41 @@ function gdHashArithmetic(components: readonly number[], integer: boolean): numb
   return gdHashFmix32(h);
 }
 
+function gdHashVariantRaw(value: GdElement | GdArray | GdDict, depth: number): number {
+  if (value instanceof GdArray) {
+    let h = gdMurmur3One32(28);
+    for (const item of value.values()) {
+      h = gdMurmur3One32(gdHashVariantRaw(item, depth + 1), h);
+    }
+    return gdHashFmix32(h);
+  }
+  if (value instanceof GdDict) {
+    let h = gdMurmur3One32(27);
+    for (const key of value.keys()) {
+      const keyHash =
+        typeof key === "number"
+          ? gdHashElement(key, "int", depth + 1)
+          : gdHashElement(key, "String", depth + 1);
+      h = gdMurmur3One32(keyHash, h);
+      h = gdMurmur3One32(gdHashVariantRaw(value.get(key), depth + 1), h);
+    }
+    return gdHashFmix32(h);
+  }
+  if (value !== null && typeof value === "object" && "kind" in value) {
+    return gdHashElement(value, "Variant", depth);
+  }
+  if (typeof value === "string") {
+    return gdHashElement(value, "String", depth);
+  }
+  if (typeof value === "boolean") {
+    return value ? 1 : 0;
+  }
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? gdHashElement(value, "int", depth) : gdHashElement(value, "float", depth);
+  }
+  return 0;
+}
+
 function gdHashElement(value: GdHashInput, kind: string, depth = 0): number {
   if (kind === "int") {
     const intValue = value as number;
@@ -1902,10 +1942,22 @@ function gdHashElement(value: GdHashInput, kind: string, depth = 0): number {
       if (variant.kind === "bool") return gdHashElement(variant.value, "bool", depth);
       if (variant.kind === "null") return 0;
       if (variant.kind === "vector3") return gdHashElement(variant.value, "vector3", depth);
-      if (variant.kind === "array") return gdHashElement(variant.value, "array:Variant", depth);
-      if (variant.kind === "dict") return gdHashElement(variant.value, "dict:String:Variant", depth);
+      if (variant.kind === "array") return gdHashVariantRaw(variant.value, depth);
+      if (variant.kind === "dict") return gdHashVariantRaw(variant.value, depth);
+      if (variant.kind === "json") return gdHashVariantRaw(variant.rawValue, depth);
       return 0;
     }
+    if (value instanceof GdArray || value instanceof GdDict) {
+      return gdHashVariantRaw(value, depth);
+    }
+    if (typeof value === "string") return gdHashElement(value, "String", depth);
+    if (typeof value === "boolean") return value ? 1 : 0;
+    if (typeof value === "number") {
+      return Number.isInteger(value)
+        ? gdHashElement(value, "int", depth)
+        : gdHashElement(value, "float", depth);
+    }
+    if (value instanceof GdVector3) return gdHashElement(value, "vector3", depth);
     return 0;
   }
   if (kind === "vector2") {
@@ -3146,7 +3198,12 @@ export function variantNull(): Variant {
 }
 
 export function variantJson(value: GdElement | GdArray | GdDict): Variant {
-  return { kind: "json", printValue: gdValueToPrint(value), jsonValue: gdJsonWrite(value, "", true, 0) };
+  return {
+    kind: "json",
+    printValue: gdValueToPrint(value),
+    jsonValue: gdJsonWrite(value, "", true, 0),
+    rawValue: value,
+  };
 }
 
 export function variantToPrint(value: Variant): string {

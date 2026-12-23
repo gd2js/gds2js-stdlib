@@ -2221,3 +2221,44 @@ describe("P37 color contracts", () => {
     expect(GdColor.htmlIsValid("#12")).toBe(false);
   });
 });
+
+describe("P38 hash variant contracts", () => {
+  it("hashes Variant values from JSON, bytes and text", () => {
+    expect(gdHashValue(gdJsonParse("null"), "Variant")).toBe(0);
+    expect(gdHashValue(gdJsonParse("true"), "Variant")).toBe(1);
+    expect(gdHashValue(gdJsonParse("12"), "Variant")).toBe(2077502818);
+    expect(gdHashValue(gdJsonParse("1.5"), "Variant")).toBe(3990958085);
+    expect(gdHashValue(gdJsonParse("\"hi\""), "Variant")).toBe(5863446);
+    expect(gdHashValue(gdJsonParse("[1,2,3]"), "Variant")).toBe(521791999);
+    expect(gdHashValue(gdJsonParse('{"a":1,"b":[true,null]}'), "Variant")).toBe(1835471524);
+    expect(gdHashValue(gdJsonParse('{"x":1.25}'), "Variant")).toBe(3319032441);
+    expect(gdHashValue(gdJsonParse("[]"), "Variant")).toBe(4100093049);
+    expect(gdHashValue(gdJsonParse("{}"), "Variant")).toBe(2697048408);
+    expect(gdHashValue(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(42, "int"))), "Variant")).toBe(2136435707);
+    expect(gdHashValue(gdBytesToVar(new GdPackedByteArray(gdVarToBytes(2.5, "float"))), "Variant")).toBe(2779676868);
+    expect(gdHashValue(gdBytesToVar(new GdPackedByteArray(gdVarToBytes("hello", "String"))), "Variant")).toBe(261238937);
+    expect(
+      gdHashValue(
+        gdBytesToVar(new GdPackedByteArray(gdVarToBytes(new GdArray([1, 2], "int"), "array:int"))),
+        "Variant",
+      ),
+    ).toBe(4002157302);
+    expect(
+      gdHashValue(
+        gdBytesToVar(
+          new GdPackedByteArray(gdVarToBytes(new GdDict([["a", 1]], "int"), "dict:String:int")),
+        ),
+        "Variant",
+      ),
+    ).toBe(120477264);
+    expect(gdHashValue(gdStrToVar('[1, true, "x"]'), "Variant")).toBe(1318096711);
+    expect(gdHashValue(gdStrToVar('{"a": 1, "b": 2.5}'), "Variant")).toBe(297238577);
+    expect(gdHashValue(gdJsonParse('{"k": [1, 2]}'), "Variant")).toBe(41503594);
+    expect(
+      gdHashValue(
+        gdBytesToVar(new GdPackedByteArray(gdVarToBytes(new GdArray([3, 4, 5], "int"), "array:int"))),
+        "Variant",
+      ),
+    ).toBe(1670014775);
+  });
+});
