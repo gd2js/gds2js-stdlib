@@ -1,4 +1,4 @@
-import { gdFormatInt, gdInt32, gdSnappedi } from "@gds2js/runtime";
+import { gdFormatInt, gdInt32, gdSnappedi } from "@gd2js/runtime";
 import { gdInt32Mul, gdMathClamp, gdMathSign } from "./internal.ts";
 import { GdVector4 } from "./vector4.ts";
 import type { GdVector4Like } from "./vector4.ts";

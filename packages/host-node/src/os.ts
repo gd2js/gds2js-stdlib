@@ -1,6 +1,6 @@
-import { HostCapabilityError } from "@gds2js/runtime";
+import { HostCapabilityError } from "@gd2js/runtime";
 import { cpus, release, tmpdir } from "node:os";
-import type { HostCapabilities, HostConfig, OsPort } from "@gds2js/runtime";
+import type { HostCapabilities, HostConfig, OsPort } from "@gd2js/runtime";
 
 function platformName(): string {
   if (process.platform === "win32") return "Windows";

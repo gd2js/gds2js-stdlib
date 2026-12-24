@@ -1,4 +1,4 @@
-import { gdFloatRound, gdFormatFloat32, gdSnappedf } from "@gds2js/runtime";
+import { gdFloatRound, gdFormatFloat32, gdSnappedf } from "@gd2js/runtime";
 import { GD_FLOAT_CMP_EPSILON, gdEqualApproxFloat, gdEqualApproxTolerance, gdFloatCubicInterpolate, gdFloatCubicInterpolateInTime, gdFloatLerp, gdFposmodF32, gdMathClamp, gdMathSign, gdVector4Dot, gdVector4LengthSquared } from "./internal.ts";
 
 export interface GdVector4Like {

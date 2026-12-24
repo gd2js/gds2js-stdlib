@@ -46,10 +46,10 @@ import {
   variantInt,
   variantToPrint,
   variantTypeCode,
-} from "@gds2js/containers";
-import { createNodeHost } from "@gds2js/host-node";
-import { createScriptcHost } from "@gds2js/host-scriptc";
-import { createWebHost } from "@gds2js/host-web";
+} from "@gd2js/containers";
+import { createNodeHost } from "@gd2js/host-node";
+import { createScriptcHost } from "@gd2js/host-scriptc";
+import { createWebHost } from "@gd2js/host-web";
 import {
   createMemoryHost,
   gdFloatRound,
@@ -195,7 +195,7 @@ import {
   HostCapabilityError,
   type Host,
   type HostConfig,
-} from "@gds2js/runtime";
+} from "@gd2js/runtime";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

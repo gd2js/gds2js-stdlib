@@ -1,7 +1,7 @@
-import { HostCapabilityError } from "@gds2js/runtime";
+import { HostCapabilityError } from "@gd2js/runtime";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
-import type { FileSystemPort, GdDirHandle, GdFileHandle, GdFileMode, HostCapabilities, HostConfig } from "@gds2js/runtime";
+import type { FileSystemPort, GdDirHandle, GdFileHandle, GdFileMode, HostCapabilities, HostConfig } from "@gd2js/runtime";
 
 interface OpenFileState {
   readonly file: string;

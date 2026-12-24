@@ -1,4 +1,4 @@
-import type { Host } from "@gds2js/runtime";
+import type { Host } from "@gd2js/runtime";
 import { gdDatetimeDict, gdUnixToHms, gdUnixToYmd } from "./calendar.ts";
 import { gdTimeDateDictFromUnix, gdTimeDateStringFromUnix, gdTimeDatetimeStringFromUnix, gdTimeTimeDictFromUnix, gdTimeTimeStringFromUnix } from "./unix.ts";
 import { variantInt, variantString } from "../variant/constructors.ts";

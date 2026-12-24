@@ -1,4 +1,4 @@
-import { gdFloatRound, gdFormatFloat32, gdSnappedf } from "@gds2js/runtime";
+import { gdFloatRound, gdFormatFloat32, gdSnappedf } from "@gd2js/runtime";
 import { GD_FLOAT_CMP_EPSILON, gdEqualApproxFloat, gdEqualApproxTolerance, gdFloatBezierDerivative, gdFloatBezierInterpolate, gdFloatCubicInterpolate, gdFloatCubicInterpolateInTime, gdFloatLerp, gdFposmodF32, gdMathClamp, gdMathSign, gdVector2LengthSquared } from "./internal.ts";
 
 export function gdVector2FromAngle(angle: number): GdVector2 {

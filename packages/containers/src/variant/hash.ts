@@ -1,5 +1,5 @@
 import { GdColor, GdPlane, GdQuaternion, GdRect2, GdRect2i, GdVector2, GdVector2i, GdVector3, GdVector3i, GdVector4, GdVector4i } from "../math.ts";
-import { gdStringHash } from "@gds2js/runtime";
+import { gdStringHash } from "@gd2js/runtime";
 import { GdPackedByteArray } from "../packed/byte.ts";
 import { GdPackedColorArray } from "../packed/color.ts";
 import { GdPackedFloat32Array } from "../packed/float32.ts";

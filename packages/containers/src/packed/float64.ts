@@ -1,4 +1,4 @@
-import { gdFormatFloat } from "@gds2js/runtime";
+import { gdFormatFloat } from "@gd2js/runtime";
 import { GdPackedByteArray } from "./byte.ts";
 import { gdFloat64ToBytes, gdPackedBsearch, gdPackedFloat64Of, gdPackedIndex, gdPackedPrint, gdPackedSliceStart } from "./helpers.ts";
 import type { GdElement } from "../variant/types.ts";

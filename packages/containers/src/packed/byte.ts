@@ -1,5 +1,5 @@
 import { GdColor, GdVector2, GdVector3, GdVector4 } from "../math.ts";
-import { gdFormatInt } from "@gds2js/runtime";
+import { gdFormatInt } from "@gd2js/runtime";
 import { GdPackedColorArray } from "./color.ts";
 import { GdPackedFloat32Array } from "./float32.ts";
 import { GdPackedFloat64Array } from "./float64.ts";

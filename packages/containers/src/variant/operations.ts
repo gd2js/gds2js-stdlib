@@ -1,4 +1,4 @@
-import { gdFormatBool, gdFormatFloat, gdFormatInt, gdFormatNull, gdIntAdd } from "@gds2js/runtime";
+import { gdFormatBool, gdFormatFloat, gdFormatInt, gdFormatNull, gdIntAdd } from "@gd2js/runtime";
 import { GdArray } from "./array.ts";
 import { variantFloat, variantInt, variantString } from "./constructors.ts";
 import { GdDict } from "./dict.ts";

@@ -1,4 +1,4 @@
-import { gdFormatFloat } from "@gds2js/runtime";
+import { gdFormatFloat } from "@gd2js/runtime";
 import { GdArray } from "./array.ts";
 import { gdCopyElement, gdElementToPrint, gdKeyToPrint } from "./printing.ts";
 import type { GdElement, GdKey } from "./types.ts";

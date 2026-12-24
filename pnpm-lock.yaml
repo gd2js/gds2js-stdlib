@@ -175,19 +175,19 @@ importers:
 
   .:
     devDependencies:
-      '@gds2js/containers':
+      '@gd2js/containers':
         specifier: workspace:*
         version: link:packages/containers
-      '@gds2js/host-node':
+      '@gd2js/host-node':
         specifier: workspace:*
         version: link:packages/host-node
-      '@gds2js/host-scriptc':
+      '@gd2js/host-scriptc':
         specifier: workspace:*
         version: link:packages/host-scriptc
-      '@gds2js/host-web':
+      '@gd2js/host-web':
         specifier: workspace:*
         version: link:packages/host-web
-      '@gds2js/runtime':
+      '@gd2js/runtime':
         specifier: workspace:*
         version: link:packages/runtime
       '@types/node':
@@ -202,25 +202,25 @@ importers:
 
   packages/containers:
     dependencies:
-      '@gds2js/runtime':
+      '@gd2js/runtime':
         specifier: workspace:*
         version: link:../runtime
 
   packages/host-node:
     dependencies:
-      '@gds2js/runtime':
+      '@gd2js/runtime':
         specifier: workspace:*
         version: link:../runtime
 
   packages/host-scriptc:
     dependencies:
-      '@gds2js/runtime':
+      '@gd2js/runtime':
         specifier: workspace:*
         version: link:../runtime
 
   packages/host-web:
     dependencies:
-      '@gds2js/runtime':
+      '@gd2js/runtime':
         specifier: workspace:*
         version: link:../runtime
 

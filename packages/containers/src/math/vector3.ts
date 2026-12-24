@@ -1,4 +1,4 @@
-import { gdFloatRound, gdFormatFloat32, gdSnappedf } from "@gds2js/runtime";
+import { gdFloatRound, gdFormatFloat32, gdSnappedf } from "@gd2js/runtime";
 import { GD_FLOAT_CMP_EPSILON, gdEqualApproxFloat, gdEqualApproxTolerance, gdFloatBezierDerivative, gdFloatBezierInterpolate, gdFloatCubicInterpolate, gdFloatCubicInterpolateInTime, gdFloatLerp, gdFposmodF32, gdMathClamp, gdMathSign, gdVec3Cross, gdVec3Dot, gdVec3RotatedBasis, gdVector3LengthSquared } from "./internal.ts";
 import { GdVector2 } from "./vector2.ts";
 

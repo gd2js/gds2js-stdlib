@@ -1,4 +1,4 @@
-import { gdFormatFloat, gdRandi } from "@gds2js/runtime";
+import { gdFormatFloat, gdRandi } from "@gd2js/runtime";
 import { gdCopyElement, gdElementToPrint } from "./printing.ts";
 import type { GdElement } from "./types.ts";
 

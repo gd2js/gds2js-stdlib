@@ -14,11 +14,11 @@
     "release:version:verify": "node scripts/release-version.mjs verify"
   },
   "devDependencies": {
-    "@gds2js/containers": "workspace:*",
-    "@gds2js/host-node": "workspace:*",
-    "@gds2js/host-scriptc": "workspace:*",
-    "@gds2js/host-web": "workspace:*",
-    "@gds2js/runtime": "workspace:*",
+    "@gd2js/containers": "workspace:*",
+    "@gd2js/host-node": "workspace:*",
+    "@gd2js/host-scriptc": "workspace:*",
+    "@gd2js/host-web": "workspace:*",
+    "@gd2js/runtime": "workspace:*",
     "@types/node": "22.15.30",
     "typescript": "5.9.2",
     "vitest": "3.2.4"

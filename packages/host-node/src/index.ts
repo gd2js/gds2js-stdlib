@@ -1,5 +1,5 @@
-import { createMemoryHost, HOST_NEWLINE } from "@gds2js/runtime";
-import type { Host, HostCapabilities, HostConfig, HostSinks } from "@gds2js/runtime";
+import { createMemoryHost, HOST_NEWLINE } from "@gd2js/runtime";
+import type { Host, HostCapabilities, HostConfig, HostSinks } from "@gd2js/runtime";
 import { createNodeFileSystem } from "./filesystem.ts";
 import { createNodeOsPort } from "./os.ts";
 

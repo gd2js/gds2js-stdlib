@@ -1,4 +1,4 @@
-import { gdInt32 } from "@gds2js/runtime";
+import { gdInt32 } from "@gd2js/runtime";
 import { gdInt32Mul } from "./internal.ts";
 import { GdVector2i } from "./vector2i.ts";
 import type { GdRectSource } from "./rect2.ts";

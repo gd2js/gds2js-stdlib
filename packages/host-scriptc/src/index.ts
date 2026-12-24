@@ -1,4 +1,4 @@
-import { createMemoryHost, type Host, type HostConfig, type HostSinks } from "@gds2js/runtime";
+import { createMemoryHost, type Host, type HostConfig, type HostSinks } from "@gd2js/runtime";
 
 /**
  * scriptc adapter. It uses only the static, host-agnostic memory ports so the

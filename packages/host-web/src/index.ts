@@ -1,4 +1,4 @@
-import { createMemoryHost, type Host, type HostConfig, type HostSinks } from "@gds2js/runtime";
+import { createMemoryHost, type Host, type HostConfig, type HostSinks } from "@gd2js/runtime";
 
 /**
  * Browser adapter. The default filesystem is an in-memory port; an embedder

@@ -1,4 +1,4 @@
-import { gdFormatFloat32Trim } from "@gds2js/runtime";
+import { gdFormatFloat32Trim } from "@gd2js/runtime";
 import { GD_FLOAT_CMP_EPSILON, GD_QUAT_ALMOST_ONE, gdEqualApproxFloat, gdEqualApproxTolerance, gdFloatAcos, gdFloatCubicInterpolate, gdFloatCubicInterpolateInTime, gdQuatDot, gdVec3AnyPerpendicular, gdVec3Cross, gdVec3Dot, gdVec3Normalized, gdVector3LengthSquared } from "./internal.ts";
 import { GdVector3 } from "./vector3.ts";
 

@@ -1,5 +1,5 @@
 {
-  "name": "@gds2js/host-web",
+  "name": "@gd2js/host-web",
   "version": "0.1.0",
   "private": false,
   "type": "module",
@@ -11,7 +11,7 @@
   },
   "types": "./src/index.ts",
   "dependencies": {
-    "@gds2js/runtime": "workspace:*"
+    "@gd2js/runtime": "workspace:*"
   },
   "license": "MIT",
   "repository": {
