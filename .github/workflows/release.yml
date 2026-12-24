@@ -32,7 +32,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - name: Verify release version
         id: verify
@@ -49,8 +48,6 @@ jobs:
           fi
       - run: pnpm release:check
       - name: Publish packages
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set +e
           pnpm -r publish --access public --no-git-checks --tag "${{ steps.verify.outputs.dist_tag }}" > /tmp/publish.log 2>&1
