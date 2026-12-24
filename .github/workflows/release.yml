@@ -48,6 +48,18 @@ jobs:
           fi
       - run: pnpm release:check
       - name: Publish packages
-        run: pnpm -r publish --access public --no-git-checks --tag "${{ steps.verify.outputs.dist_tag }}"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set +e
+          pnpm -r publish --access public --no-git-checks --tag "${{ steps.verify.outputs.dist_tag }}" > /tmp/publish.log 2>&1
+          status=$?
+          cat /tmp/publish.log
+          if [ "$status" -ne 0 ]; then
+            node <<'NODE'
+          const fs = require("fs");
+          const text = fs.readFileSync("/tmp/publish.log", "utf8").slice(-8000);
+          console.log("::error title=publish-failure::" + text.replace(/%/g, "%25").replace(/\r/g, "").replace(/\n/g, "%0A"));
+          NODE
+          fi
+          exit "$status"
