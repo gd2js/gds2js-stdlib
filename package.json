@@ -8,7 +8,9 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "pack:check": "pnpm --filter \"./packages/*\" pack --pack-destination tmp/pack",
-    "release:check": "pnpm typecheck && pnpm test && pnpm pack:check"
+    "release:check": "pnpm typecheck && pnpm test && pnpm pack:check",
+    "release:version:set": "node scripts/release-version.mjs set",
+    "release:version:verify": "node scripts/release-version.mjs verify"
   },
   "devDependencies": {
     "@gds2js/containers": "workspace:*",
