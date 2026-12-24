@@ -2,11 +2,18 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist-types",
-    "emitDeclarationOnly": true,
+    "outDir": "dist",
+    "emitDeclarationOnly": false,
     "noEmit": false,
-    "types": []
+    "types": [],
+    "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/**/*.ts"],
-  "references": [{ "path": "../runtime" }]
+  "include": [
+    "src/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../runtime"
+    }
+  ]
 }

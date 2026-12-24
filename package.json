@@ -5,9 +5,10 @@
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "typecheck": "tsc -b",
+    "build": "tsc -b && node scripts/rewrite-declarations.mjs",
+    "typecheck": "pnpm build",
     "test": "vitest run",
-    "pack:check": "pnpm --filter \"./packages/*\" pack --pack-destination tmp/pack",
+    "pack:check": "pnpm build && pnpm --filter \"./packages/*\" pack --pack-destination tmp/pack",
     "release:check": "pnpm typecheck && pnpm test && pnpm pack:check",
     "release:version:set": "node scripts/release-version.mjs set",
     "release:version:verify": "node scripts/release-version.mjs verify"
